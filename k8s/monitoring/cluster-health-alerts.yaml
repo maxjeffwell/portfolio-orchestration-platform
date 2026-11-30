@@ -37,10 +37,23 @@ spec:
       rules:
         - alert: NodeNotReady
           expr: |
-            kube_node_status_condition{condition="Ready", status="true"} == 0
+            kube_node_status_condition{condition="Ready", status="true", node!="marmoset"} == 0
           for: 3m
           labels:
             severity: critical
+          annotations:
+            summary: "Node {{ $labels.node }} is NotReady"
+            description: "Node has been NotReady for more than 3 minutes. Check kubelet and network connectivity."
+            runbook: "SSH to the node and check: systemctl status k3s / k3s-agent"
+
+        # marmoset is the desktop: it is switched off on purpose at times, so its
+        # outage is a warning, not a page (owner, 2026-11-30).
+        - alert: NodeNotReady
+          expr: |
+            kube_node_status_condition{condition="Ready", status="true", node="marmoset"} == 0
+          for: 3m
+          labels:
+            severity: warning
           annotations:
             summary: "Node {{ $labels.node }} is NotReady"
             description: "Node has been NotReady for more than 3 minutes. Check kubelet and network connectivity."
