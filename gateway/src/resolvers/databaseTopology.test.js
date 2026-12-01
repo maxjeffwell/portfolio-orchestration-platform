@@ -97,6 +97,36 @@ test('health: replica down is degraded, primary down or nothing running is offli
   assert.equal(health([]), 'OFFLINE');
 });
 
+test('sentinel quorum: counted per sentinel, short of full is degraded, unknown changes nothing', () => {
+  const redis = (sentinelQuorum) => {
+    const d = db(buildDatabaseTopology(redisPods(), sentinelQuorum ? { sentinelQuorum } : {}), 'redis-ha');
+    return [d.health, d.quorum];
+  };
+  const s = (a, b, c) => ({ 'redis-ha-redis-sentinel-0': a, 'redis-ha-redis-sentinel-1': b, 'redis-ha-redis-sentinel-2': c });
+
+  assert.deepEqual(redis(s(1, 1, 1)), ['HEALTHY', { reachable: 3, sentinels: 3 }]);
+  // Failover still works with two, and not at all with one: both are
+  // DEGRADED, because Redis keeps serving either way.
+  assert.deepEqual(redis(s(1, 1, 0)), ['DEGRADED', { reachable: 2, sentinels: 3 }]);
+  assert.deepEqual(redis(s(0, 0, 0)), ['DEGRADED', { reachable: 0, sentinels: 3 }]);
+  // A sentinel that stopped reporting is still one of the three.
+  assert.deepEqual(
+    redis({ 'redis-ha-redis-sentinel-0': 1, 'redis-ha-redis-sentinel-1': 1 }),
+    ['DEGRADED', { reachable: 2, sentinels: 3 }],
+  );
+  // No answer from the exporter: not known, and not a reason to mark it down.
+  assert.deepEqual(redis(null), ['HEALTHY', { reachable: null, sentinels: 3 }]);
+
+  // Quorum never improves on what the pods say.
+  const [, primary, ...sentinels] = redisPods();
+  const down = buildDatabaseTopology([{ ...primary, ready: false }, ...sentinels], { sentinelQuorum: s(1, 1, 1) });
+  assert.equal(db(down, 'redis-ha').health, 'OFFLINE');
+
+  // Only databases guarded by sentinels carry the field.
+  assert.equal(db(buildDatabaseTopology([], {}), 'pg-ha').quorum, null);
+  assert.equal(db(buildDatabaseTopology([], {}), 'immich-redis').quorum, null);
+});
+
 test('completed job pods and pods of other clusters are not counted as instances', () => {
   const pods = [
     ...redisPods(),

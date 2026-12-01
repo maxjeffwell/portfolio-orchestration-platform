@@ -51,6 +51,7 @@ export async function fetchDatabaseSignals() {
     pgha,
     pghaOffsite,
     pghaDumpR2,
+    sentinelQuorum,
   ] = await Promise.all([
     queryMap('time() - max by (cronjob) (kube_cronjob_status_last_successful_time)', 'cronjob'),
     queryMap('time() - max by (schedule) (velero_backup_last_successful_timestamp)', 'schedule'),
@@ -61,6 +62,9 @@ export async function fetchDatabaseSignals() {
     queryMap('time() - max(pg_ha_backup_last_success_timestamp_seconds)'),
     queryMap('time() - max(pg_ha_offsite_last_success_timestamp_seconds)'),
     queryMap('time() - max(pg_ha_dump_r2_last_success_timestamp_seconds)'),
+    // Per sentinel: 1 when it can reach the quorum and the majority needed to
+    // fail over (SENTINEL CKQUORUM, read by the Redis exporter).
+    queryMap('max by (instance) (redis_sentinel_master_ckquorum_status)', 'instance'),
   ]);
   return {
     cronAge,
@@ -68,6 +72,7 @@ export async function fetchDatabaseSignals() {
     patroniPrimary,
     patroniRunning,
     patroniSyncStandby,
+    sentinelQuorum,
     pghaAge: {
       backup: pgha.value ?? null,
       offsite: pghaOffsite.value ?? null,

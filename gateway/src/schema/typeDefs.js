@@ -418,8 +418,17 @@ export const typeDefs = /* GraphQL */ `
     health: HealthStatus!
     expectedInstances: Int!
     instances: [DatabaseInstance!]!
+    "Set when Redis Sentinel guards the database; null otherwise."
+    quorum: DatabaseQuorum
     storage: DatabaseStorage!
     backups: [DatabaseBackup!]!
+  }
+
+  "How many sentinels can reach the quorum needed for an automatic failover."
+  type DatabaseQuorum {
+    "Null when no sentinel reported: not known, rather than none."
+    reachable: Int
+    sentinels: Int!
   }
 
   type DatabaseInstance {

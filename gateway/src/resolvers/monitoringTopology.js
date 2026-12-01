@@ -37,13 +37,18 @@ function workloadHealth(names, workloads) {
   return { health, counts: wanted > 0 ? `${ready}/${wanted} running` : null };
 }
 
+// One scrape job, or several that belong to the same box (their targets are
+// added up). A job with no data at all is DEGRADED: unknown is not good news.
 function jobHealth(job, jobs) {
-  const j = jobs?.[job];
-  if (!j) return { health: 'DEGRADED', counts: null };
+  const names = [].concat(job);
+  const known = names.map((name) => jobs?.[name]).filter(Boolean);
+  if (!known.length) return { health: 'DEGRADED', counts: null };
+  const up = known.reduce((n, j) => n + j.up, 0);
+  const total = known.reduce((n, j) => n + j.total, 0);
   let health = 'DEGRADED';
-  if (j.up <= 0) health = 'OFFLINE';
-  else if (j.up >= j.total) health = 'HEALTHY';
-  return { health, counts: `${j.up}/${j.total} targets up` };
+  if (up <= 0) health = 'OFFLINE';
+  else if (up >= total && known.length === names.length) health = 'HEALTHY';
+  return { health, counts: `${up}/${total} targets up` };
 }
 
 // The headline figure for the stores and the alerting pieces.

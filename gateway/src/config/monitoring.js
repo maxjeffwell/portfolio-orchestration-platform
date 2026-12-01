@@ -6,6 +6,8 @@
 // read on 2026-11-20. Health and throughput are live; the structure is not.
 // Percona Monitoring and Management (PMM) added 2026-11-30: a second,
 // self-contained path that watches only the MongoDB clusters.
+// Redis exporter added 2026-12-01: before it nothing scraped Redis at all, and
+// the sentinels' ability to fail over was not measured by anything.
 //
 //   stage    column on the page, left to right
 //   signal   which live figures to attach (see resolvers/monitoringTopology.js)
@@ -87,6 +89,13 @@ export const MONITORING_NODES = [
     location: 'Three replica sets, nine pods',
     role: 'The Percona MongoDB databases behind three of the apps. Each server reports its own counters and replication state and, with its profiler switched on, keeps a record of every operation slower than 100 ms. Their pod logs take the normal path through Alloy like any other pod.',
   },
+  {
+    id: 'redis',
+    stage: 'SOURCE',
+    displayName: 'Redis HA',
+    location: 'Two data pods, three sentinels',
+    role: 'The shared Redis: one primary, one replica, and three sentinels that vote on promoting the replica if the primary fails. None of them exposes metrics on its own; each answers when asked over the Redis protocol.',
+  },
 
   // --- collectors
   {
@@ -120,6 +129,15 @@ export const MONITORING_NODES = [
     location: 'One pod in the cluster',
     role: 'A translator for gear that only speaks SNMP. Prometheus asks it once a minute, it asks the Synology NAS over SNMP and hands back the answer as metrics: how full each storage volume is. Network counters and hardware readings from the NAS units and the main router are polled separately, by Alloy on the NAS.',
     signal: { workloads: ['snmp-exporter'], up: 'snmp-synology' },
+  },
+  {
+    id: 'redis-exporter',
+    stage: 'COLLECT',
+    displayName: 'Redis exporter',
+    location: 'One pod in the cluster',
+    role: 'A translator for Redis. Every 30 seconds Prometheus asks it about each of the five members by name; it logs in to that one, reads its state and hands it back as metrics. Asking each sentinel separately is what shows whether a majority of them can still agree to fail over, which pod readiness cannot. It holds passwords for those five addresses only.',
+    // Two scrape jobs: the data pods and the sentinels.
+    signal: { workloads: ['redis-ha-exporter'], up: ['redis-ha', 'redis-ha-sentinel'] },
   },
   {
     id: 'pmm-client',
@@ -271,6 +289,8 @@ export const MONITORING_FLOWS = [
   flow('devices', 'alloy-nas', 'METRICS', 'The NAS collects from itself, its containers, the routers and the UPS, and polls both NAS units and the main router over SNMP.'),
   flow('devices', 'snmp-exporter', 'METRICS', 'The exporter polls the Synology NAS over SNMP.'),
   flow('snmp-exporter', 'prometheus', 'METRICS', 'Prometheus scrapes the exporter, which answers with what the NAS just reported.'),
+  flow('redis', 'redis-exporter', 'METRICS', 'The exporter queries each data pod and each sentinel directly: replication state, memory and clients from the data pods; from every sentinel, its own view of the primary and of the other sentinels.'),
+  flow('redis-exporter', 'prometheus', 'METRICS', 'Prometheus scrapes the exporter once per member. Alert rules on these metrics catch a lost sentinel quorum, a primary that is down with no failover, and sentinels that disagree.'),
   flow('alloy', 'mimir', 'METRICS', 'Remote-written to Mimir for long-term keeping.'),
   flow('alloy', 'prometheus', 'METRICS', 'A copy of host metrics is also remote-written to Prometheus.'),
   flow('alloy-nas', 'mimir', 'METRICS', 'Remote-written to Mimir across the tailnet.'),

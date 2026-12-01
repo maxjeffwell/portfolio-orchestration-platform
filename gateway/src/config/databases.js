@@ -8,6 +8,9 @@
 //   pods      how to find the instances: namespace + label selector, and the
 //             label that carries the role (primary/replica) if there is one
 //   patroni   set instead of `pods` for the host-level Patroni cluster
+//   sentinel  set when Redis Sentinel guards the database: how many sentinels
+//             there should be. The page then shows how many of them can reach
+//             the quorum needed to fail over (from the Redis exporter)
 //   storage   MAYASTOR (replicated volumes), LVM_LOCAL (node-local volumes),
 //             HOST_DISK (directly on the servers' disks), NONE (a cache that
 //             keeps nothing across restarts) or EXTERNAL (a hosted service
@@ -153,6 +156,7 @@ const CATALOG = [
     engine: 'REDIS',
     manager: 'KubeBlocks · shared',
     expectedInstances: 5,
+    sentinel: { expected: 3 },
     pods: {
       namespace: 'default',
       labels: { 'app.kubernetes.io/instance': 'redis-ha' },

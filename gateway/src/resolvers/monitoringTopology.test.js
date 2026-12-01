@@ -12,7 +12,14 @@ const OK = {
   workloads: Object.fromEntries(
     MONITORING_NODES.flatMap((n) => n.signal?.workloads ?? []).map((w) => [w, { ready: 2, wanted: 2 }]),
   ),
-  jobs: { caretta: { up: 7, total: 7 }, beyla: { up: 7, total: 7 }, garage: { up: 8, total: 8 }, 'cadvisor-asustor': { up: 1, total: 1 } },
+  jobs: {
+    caretta: { up: 7, total: 7 },
+    beyla: { up: 7, total: 7 },
+    garage: { up: 8, total: 8 },
+    'cadvisor-asustor': { up: 1, total: 1 },
+    'redis-ha': { up: 2, total: 2 },
+    'redis-ha-sentinel': { up: 3, total: 3 },
+  },
   targets: 207,
   targetsUp: 207,
   promSeries: 932286,
@@ -84,6 +91,28 @@ test('pushover: healthy with no failures, degraded on a failure or when Alertman
   assert.equal(failed.health, 'DEGRADED');
   assert.equal(failed.stat, '3 sent in 7 days · 2 failed today');
   assert.equal(node({ ...OK, pushoverSent7d: null, pushoverFailed24h: null }, 'pushover').health, 'DEGRADED');
+});
+
+test('Redis: the exporter sits between Redis HA and Prometheus and adds up its two scrape jobs', () => {
+  const has = (from, to) => MONITORING_FLOWS.some((f) => f.from === from && f.to === to && f.signal === 'METRICS');
+  assert.ok(has('redis', 'redis-exporter'));
+  assert.ok(has('redis-exporter', 'prometheus'));
+  // Redis itself exposes nothing, so it carries no health of its own.
+  assert.equal(node(OK, 'redis').health, null);
+
+  const exporter = (jobs) => {
+    const n = node({ ...OK, jobs: { ...OK.jobs, ...jobs } }, 'redis-exporter');
+    return [n.health, n.stat];
+  };
+  assert.deepEqual(exporter({}), ['HEALTHY', '2/2 running · 5/5 targets up']);
+  // One sentinel not answering.
+  assert.deepEqual(exporter({ 'redis-ha-sentinel': { up: 2, total: 3 } }), ['DEGRADED', '2/2 running · 4/5 targets up']);
+  assert.deepEqual(
+    exporter({ 'redis-ha': { up: 0, total: 2 }, 'redis-ha-sentinel': { up: 0, total: 3 } }),
+    ['OFFLINE', '2/2 running · 0/5 targets up'],
+  );
+  // A job that is missing altogether is not counted as fine.
+  assert.deepEqual(exporter({ 'redis-ha-sentinel': undefined }), ['DEGRADED', '2/2 running · 2/2 targets up']);
 });
 
 test('PMM: a separate path for MongoDB, from the clusters through the sidecars to its own server', () => {

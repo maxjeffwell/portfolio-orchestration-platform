@@ -98,19 +98,41 @@ function databaseHealth(db, instances) {
   return ready.length >= db.expectedInstances ? 'HEALTHY' : 'DEGRADED';
 }
 
+// How many sentinels can reach the quorum needed to fail over. `reachable` is
+// null when nothing reported: that is "not known", not "none". A sentinel
+// that stopped reporting still counts as one of the expected ones.
+function buildQuorum(db, signals) {
+  if (!db.sentinel) return null;
+  const answers = Object.values(signals.sentinelQuorum ?? {});
+  if (!answers.length) return { reachable: null, sentinels: db.sentinel.expected };
+  return {
+    reachable: answers.filter((v) => v === 1).length,
+    sentinels: Math.max(db.sentinel.expected, answers.length),
+  };
+}
+
+// Without full quorum the database still serves, but with less or no ability
+// to fail over: DEGRADED, never OFFLINE, and never better than the pods say.
+function withQuorum(health, quorum) {
+  const short = quorum && quorum.reachable != null && quorum.reachable < quorum.sentinels;
+  return short && health === 'HEALTHY' ? 'DEGRADED' : health;
+}
+
 export function buildDatabaseTopology(pods, signals, now = Date.now()) {
   const databases = DATABASES.map((db) => {
     let instances = [];
     if (db.patroni) instances = patroniInstances(db, signals ?? {});
     else if (db.pods) instances = podInstances(db, pods ?? []);
+    const quorum = buildQuorum(db, signals ?? {});
     return {
       id: db.id,
       displayName: db.displayName,
       engine: db.engine,
       manager: db.manager,
-      health: databaseHealth(db, instances),
+      health: withQuorum(databaseHealth(db, instances), quorum),
       expectedInstances: db.expectedInstances,
       instances,
+      quorum,
       storage: db.storage,
       backups: db.backups.map((backup) => buildBackup(backup, signals ?? {}, now)),
     };
