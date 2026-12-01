@@ -581,7 +581,11 @@ test('monitoring: the NAS collector is described as the one that scrapes the rou
 test('monitoring: the SNMP exporter has its own box, fed by the devices and scraped by Prometheus', () => {
   const snmp = MONITORING_NODES.find((n) => n.id === 'snmp-exporter');
   assert.equal(snmp.stage, 'COLLECT');
-  assert.deepEqual(snmp.signal, { workloads: ['snmp-exporter'], up: 'snmp-synology' });
+  // One scrape job per device it polls (five since 2026-11-27; it was the Synology alone before).
+  assert.deepEqual(snmp.signal, {
+    workloads: ['snmp-exporter'],
+    up: ['snmp-synology', 'snmp-asustor', 'snmp-be88u', 'snmp-ax86u', 'snmp-trendnet'],
+  });
   const flow = (from, to) => MONITORING_FLOWS.find((f) => f.from === from && f.to === to && f.signal === 'METRICS');
   assert.ok(flow('devices', 'snmp-exporter'));
   assert.ok(flow('snmp-exporter', 'prometheus'));

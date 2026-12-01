@@ -6,6 +6,10 @@
 // read on 2026-11-20. Health and throughput are live; the structure is not.
 // Percona Monitoring and Management (PMM) added 2026-11-30: a second,
 // self-contained path that watches only the MongoDB clusters.
+// Re-read against the live configuration on 2026-12-01: the SNMP exporter
+// polls five devices, not one (four were added on 2026-11-27); HA Postgres,
+// which holds every Postgres application database since that day, has its own
+// source and collector; and Loki evaluates alert rules of its own.
 // Redis exporter added 2026-12-01: before it nothing scraped Redis at all, and
 // the sentinels' ability to fail over was not measured by anything.
 //
@@ -90,6 +94,15 @@ export const MONITORING_NODES = [
     role: 'The Percona MongoDB databases behind three of the apps. Each server reports its own counters and replication state and, with its profiler switched on, keeps a record of every operation slower than 100 ms. Their pod logs take the normal path through Alloy like any other pod.',
   },
   {
+    id: 'postgres',
+    stage: 'SOURCE',
+    displayName: 'HA Postgres',
+    location: 'Patroni on the three servers, outside Kubernetes',
+    role: 'The Postgres cluster behind most of the apps: three servers, one of them the leader, with a load balancer in front and a small etcd of its own to agree on who leads. Patroni, the load balancer and that etcd each publish their own metrics, and scheduled jobs record when the last backup succeeded. Postgres itself publishes nothing; it has to be asked.',
+    // The three parts that expose metrics themselves, one target per server each.
+    signal: { up: ['pg-ha-patroni', 'pg-ha-haproxy', 'pg-ha-etcd'] },
+  },
+  {
     id: 'redis',
     stage: 'SOURCE',
     displayName: 'Redis HA',
@@ -127,8 +140,20 @@ export const MONITORING_NODES = [
     stage: 'COLLECT',
     displayName: 'SNMP exporter',
     location: 'One pod in the cluster',
-    role: 'A translator for gear that only speaks SNMP. Prometheus asks it once a minute, it asks the Synology NAS over SNMP and hands back the answer as metrics: how full each storage volume is. Network counters and hardware readings from the NAS units and the main router are polled separately, by Alloy on the NAS.',
-    signal: { workloads: ['snmp-exporter'], up: 'snmp-synology' },
+    role: 'A translator for gear that only speaks SNMP. Prometheus asks it about five devices in turn, it asks each one over SNMP and hands back the answer as metrics: how full the storage is on both NAS units and the main router, the port counters of the mesh router, and whether the core switch is up. The switch is asked for a single value every two minutes, because heavier polling has crashed it. Alloy on the NAS polls the NAS units and the main router as well, for their network counters and hardware readings.',
+    // One scrape job per device.
+    signal: {
+      workloads: ['snmp-exporter'],
+      up: ['snmp-synology', 'snmp-asustor', 'snmp-be88u', 'snmp-ax86u', 'snmp-trendnet'],
+    },
+  },
+  {
+    id: 'postgres-exporter',
+    stage: 'COLLECT',
+    displayName: 'Postgres exporters',
+    location: 'One on each database server',
+    role: 'Asks Postgres what is happening inside it, which the cluster metrics cannot show: how many of the shared connection slots are taken and by which app, whether a replication slot is holding back log files, whether the write-ahead log is still being archived, and how old the oldest transaction is. Every app shares this one cluster, so one of them using up the connections would lock out all the others while the cluster itself looked healthy. Each exporter logs in over the local socket as an account that can only read statistics and has no password.',
+    signal: { up: ['pg-ha-postgres'] },
   },
   {
     id: 'redis-exporter',
@@ -227,8 +252,8 @@ export const MONITORING_NODES = [
     id: 'rules',
     stage: 'USE',
     displayName: 'Alert rules',
-    location: 'Evaluated by Prometheus',
-    role: 'Conditions checked continuously against the metrics. A rule that holds for long enough fires an alert.',
+    location: 'Evaluated by Prometheus and by Loki',
+    role: 'Conditions checked continuously against the metrics and, for a few, against the logs. A rule that holds for long enough fires an alert. Both evaluators send their alerts to the same Alertmanager. The count shown is the rules Prometheus evaluates.',
     signal: { stat: 'rules' },
   },
   {
@@ -287,8 +312,11 @@ export const MONITORING_FLOWS = [
   flow('caretta', 'alloy', 'METRICS', 'Alloy scrapes the connection map Caretta builds.'),
   flow('beyla', 'alloy', 'METRICS', 'Request rates and durations measured in the kernel.'),
   flow('devices', 'alloy-nas', 'METRICS', 'The NAS collects from itself, its containers, the routers and the UPS, and polls both NAS units and the main router over SNMP.'),
-  flow('devices', 'snmp-exporter', 'METRICS', 'The exporter polls the Synology NAS over SNMP.'),
-  flow('snmp-exporter', 'prometheus', 'METRICS', 'Prometheus scrapes the exporter, which answers with what the NAS just reported.'),
+  flow('postgres', 'prometheus', 'METRICS', 'Prometheus scrapes Patroni, the load balancer and the cluster’s etcd on each server directly: who leads, replication lag, which servers the load balancer sends traffic to, and backup freshness.'),
+  flow('postgres', 'postgres-exporter', 'METRICS', 'Each exporter queries the Postgres on its own server over the local socket: connections, replication slots, log archiving, transaction age.'),
+  flow('postgres-exporter', 'prometheus', 'METRICS', 'Prometheus scrapes the three exporters. Alert rules on these metrics catch connection slots running out, a replication slot filling the disk, and log archiving that has stopped.'),
+  flow('devices', 'snmp-exporter', 'METRICS', 'The exporter polls five devices over SNMP: both NAS units, the two routers and the core switch.'),
+  flow('snmp-exporter', 'prometheus', 'METRICS', 'Prometheus scrapes the exporter once per device, and it answers with what that device just reported.'),
   flow('redis', 'redis-exporter', 'METRICS', 'The exporter queries each data pod and each sentinel directly: replication state, memory and clients from the data pods; from every sentinel, its own view of the primary and of the other sentinels.'),
   flow('redis-exporter', 'prometheus', 'METRICS', 'Prometheus scrapes the exporter once per member. Alert rules on these metrics catch a lost sentinel quorum, a primary that is down with no failover, and sentinels that disagree.'),
   flow('alloy', 'mimir', 'METRICS', 'Remote-written to Mimir for long-term keeping.'),
@@ -334,7 +362,8 @@ export const MONITORING_FLOWS = [
   flow('pyroscope', 'grafana', 'QUERY', 'Profiles.'),
   flow('prometheus', 'site', 'QUERY', 'Cluster state, database and DNS health for these pages.'),
   flow('mimir', 'site', 'QUERY', 'Host, router and tunnel health for these pages.'),
-  flow('prometheus', 'rules', 'QUERY', 'Rules are evaluated against Prometheus.'),
+  flow('prometheus', 'rules', 'QUERY', 'Most rules are evaluated by Prometheus against its metrics.'),
+  flow('loki', 'rules', 'QUERY', 'A few rules are evaluated by Loki against the logs, for things that only show up there: storage path failures and rebuilds, object-store errors, and bursts of failed logins.'),
 
   // alerting
   flow('rules', 'alertmanager', 'ALERTS', 'A firing rule becomes an alert.'),

@@ -19,6 +19,15 @@ const OK = {
     'cadvisor-asustor': { up: 1, total: 1 },
     'redis-ha': { up: 2, total: 2 },
     'redis-ha-sentinel': { up: 3, total: 3 },
+    'snmp-synology': { up: 1, total: 1 },
+    'snmp-asustor': { up: 1, total: 1 },
+    'snmp-be88u': { up: 1, total: 1 },
+    'snmp-ax86u': { up: 1, total: 1 },
+    'snmp-trendnet': { up: 1, total: 1 },
+    'pg-ha-patroni': { up: 3, total: 3 },
+    'pg-ha-haproxy': { up: 3, total: 3 },
+    'pg-ha-etcd': { up: 3, total: 3 },
+    'pg-ha-postgres': { up: 3, total: 3 },
   },
   targets: 207,
   targetsUp: 207,
@@ -113,6 +122,37 @@ test('Redis: the exporter sits between Redis HA and Prometheus and adds up its t
   );
   // A job that is missing altogether is not counted as fine.
   assert.deepEqual(exporter({ 'redis-ha-sentinel': undefined }), ['DEGRADED', '2/2 running · 2/2 targets up']);
+});
+
+test('HA Postgres: cluster metrics are scraped directly, what happens inside goes through the exporters', () => {
+  const has = (from, to) => MONITORING_FLOWS.some((f) => f.from === from && f.to === to && f.signal === 'METRICS');
+  assert.ok(has('postgres', 'prometheus'));
+  assert.ok(has('postgres', 'postgres-exporter'));
+  assert.ok(has('postgres-exporter', 'prometheus'));
+
+  assert.deepEqual(
+    [node(OK, 'postgres').health, node(OK, 'postgres').stat],
+    ['HEALTHY', '9/9 targets up'],
+  );
+  assert.deepEqual(
+    [node(OK, 'postgres-exporter').health, node(OK, 'postgres-exporter').stat],
+    ['HEALTHY', '3/3 targets up'],
+  );
+  const oneDown = node({ ...OK, jobs: { ...OK.jobs, 'pg-ha-postgres': { up: 2, total: 3 } } }, 'postgres-exporter');
+  assert.deepEqual([oneDown.health, oneDown.stat], ['DEGRADED', '2/3 targets up']);
+});
+
+test('SNMP exporter: counted over every device it polls, not only the first one', () => {
+  assert.equal(node(OK, 'snmp-exporter').stat, '2/2 running · 5/5 targets up');
+  const switchDown = node({ ...OK, jobs: { ...OK.jobs, 'snmp-trendnet': { up: 0, total: 1 } } }, 'snmp-exporter');
+  assert.deepEqual([switchDown.health, switchDown.stat], ['DEGRADED', '2/2 running · 4/5 targets up']);
+});
+
+test('alert rules are evaluated in two places, and both feed Alertmanager through the rules box', () => {
+  const into = MONITORING_FLOWS.filter((f) => f.to === 'rules').map((f) => f.from).sort();
+  assert.deepEqual(into, ['loki', 'prometheus']);
+  assert.ok(MONITORING_FLOWS.some((f) => f.from === 'rules' && f.to === 'alertmanager'));
+  assert.match(node(OK, 'rules').location, /Prometheus and by Loki/);
 });
 
 test('PMM: a separate path for MongoDB, from the clusters through the sidecars to its own server', () => {
