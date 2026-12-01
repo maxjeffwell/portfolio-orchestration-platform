@@ -17,7 +17,9 @@
 //   pooled   the workloads are interchangeable copies behind one address
 //
 //   stage    column on the page, left to right
-//   signal   which live figures to attach (see resolvers/llmTopology.js)
+//   signal   which live figures to attach (see resolvers/llmTopology.js):
+//            workloads (Deployments), pods (by name prefix) or patroni (the
+//            host-level HA Postgres cluster)
 
 export const LLM_STAGES = [
   { id: 'APP', label: 'Who asks' },
@@ -217,9 +219,12 @@ export const LLM_NODES = [
     id: 'pgvector',
     stage: 'KEEP',
     displayName: 'Bookmark vectors',
-    location: 'pgvector in Postgres',
+    location: 'pgvector in HA Postgres',
     role: 'Stores one vector per bookmark and ranks them by similarity inside the database.',
-    signal: { pods: { namespace: 'default', prefix: 'cnpg-bookmarked-' } },
+    // On the Patroni cluster since 2026-12-01 (it was a CloudNativePG cluster
+    // of its own before). Patroni runs on the servers, not in pods, so its
+    // health comes from Patroni's own metrics.
+    signal: { patroni: { members: 3 } },
   },
   {
     id: 'qdrant',

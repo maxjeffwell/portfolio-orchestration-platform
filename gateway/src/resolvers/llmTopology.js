@@ -50,6 +50,17 @@ function podHealth({ namespace, prefix }, pods) {
   return { health: grade(ready, mine.length), counts: `${ready}/${mine.length} running` };
 }
 
+// Same rule as the database map: no leader means nothing can be written, so
+// that is OFFLINE however many members run; otherwise a missing member is
+// DEGRADED. A member that stopped reporting still counts as wanted.
+function patroniHealth({ members }, patroni) {
+  if (!patroni) return { health: 'DEGRADED', counts: null };
+  const wanted = Math.max(members, patroni.seen ?? 0);
+  const counts = `${patroni.running}/${wanted} running`;
+  if (!patroni.primary) return { health: 'OFFLINE', counts };
+  return { health: grade(patroni.running, wanted), counts };
+}
+
 function requestsText(model, modelRequests) {
   const n = modelRequests?.[model];
   if (n == null) return null;
@@ -72,6 +83,11 @@ function nodeStatus(signal, s) {
   }
   if (signal.pods) {
     const p = podHealth(signal.pods, s.pods);
+    health = health ? worst(health, p.health) : p.health;
+    parts.push(p.counts);
+  }
+  if (signal.patroni) {
+    const p = patroniHealth(signal.patroni, s.patroni);
     health = health ? worst(health, p.health) : p.health;
     parts.push(p.counts);
   }

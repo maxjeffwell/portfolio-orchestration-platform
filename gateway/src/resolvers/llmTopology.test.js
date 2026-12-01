@@ -15,6 +15,7 @@ const OK = {
     })),
   ),
   modelRequests: { 'qwen2.5-1.5b-instruct': 6.2, interval_ai: 1, 'e5-large': 0 },
+  patroni: { running: 3, seen: 3, primary: true },
 };
 
 const node = (signals, id) => buildLlmTopology(signals).nodes.find((n) => n.id === id);
@@ -50,6 +51,23 @@ test('services report replicas; operator-managed stores are matched by pod prefi
   assert.equal(node(OK, 'gateway').stat, '2/2 running');
   assert.equal(node(OK, 'qdrant').stat, '2/2 running');
   assert.equal(node(OK, 'qdrant').health, 'HEALTHY');
+});
+
+test('bookmark vectors follow the Patroni cluster, not pods', () => {
+  const pgvector = (patroni) => {
+    const n = node({ ...OK, patroni }, 'pgvector');
+    return [n.health, n.stat];
+  };
+  assert.deepEqual(pgvector(OK.patroni), ['HEALTHY', '3/3 running']);
+  assert.deepEqual(pgvector({ running: 2, seen: 3, primary: true }), ['DEGRADED', '2/3 running']);
+  // A member that stopped reporting is still one of the three.
+  assert.deepEqual(pgvector({ running: 2, seen: 2, primary: true }), ['DEGRADED', '2/3 running']);
+  // No leader: nothing can be written, however many members run.
+  assert.deepEqual(pgvector({ running: 2, seen: 3, primary: false }), ['OFFLINE', '2/3 running']);
+  assert.deepEqual(pgvector({ running: 0, seen: 3, primary: false }), ['OFFLINE', '0/3 running']);
+  assert.deepEqual(pgvector(null), ['DEGRADED', null]);
+
+  assert.ok(!JSON.stringify(LLM_NODES).includes('cnpg'));
 });
 
 test('hosted models and unmeasured callers carry no health at all', () => {

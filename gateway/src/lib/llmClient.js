@@ -52,6 +52,19 @@ async function fetchPods() {
   }));
 }
 
+// The HA Postgres cluster: how many members have Postgres running, and
+// whether one of them is the leader. It runs on the servers, outside
+// Kubernetes, so there are no pods to count.
+async function fetchPatroni() {
+  const [running, primary] = await Promise.all([
+    query('max by (name) (patroni_postgres_running)'),
+    query('max by (name) (patroni_primary)'),
+  ]);
+  if (!running || !primary) return null;
+  const up = (rows) => rows.filter((r) => parseFloat(r.value?.[1]) === 1).length;
+  return { running: up(running), seen: running.length, primary: up(primary) > 0 };
+}
+
 // model name -> requests in the last seven days. Text models are counted as
 // accepted requests on their graph; the interval model, served the classic
 // way, as successful inferences.
@@ -72,10 +85,11 @@ async function fetchModelRequests() {
 }
 
 export async function fetchLlmSignals() {
-  const [workloads, pods, modelRequests] = await Promise.all([
+  const [workloads, pods, modelRequests, patroni] = await Promise.all([
     fetchWorkloads(),
     fetchPods(),
     fetchModelRequests(),
+    fetchPatroni(),
   ]);
-  return { workloads, pods, modelRequests };
+  return { workloads, pods, modelRequests, patroni };
 }
