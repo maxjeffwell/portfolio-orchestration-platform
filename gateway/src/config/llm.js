@@ -227,6 +227,16 @@ export const LLM_NODES = [
     signal: { patroni: { members: 3 } },
   },
   {
+    id: 'photo-vectors',
+    stage: 'KEEP',
+    displayName: 'Photo vectors',
+    location: 'VectorChord in HA Postgres',
+    role: 'Stores one vector per photo, describing what is in it, and one per detected face. A search phrase is turned into a vector the same way and the nearest photos are returned; faces that sit close together are grouped as one person. VectorChord is a Postgres extension built for larger vector indexes than pgvector, installed on all three database servers.',
+    // Same cluster as the bookmark vectors: Immich's database moved to the
+    // Patroni cluster on 2026-12-01.
+    signal: { patroni: { members: 3 } },
+  },
+  {
     id: 'qdrant',
     stage: 'KEEP',
     displayName: 'Qdrant',
@@ -270,6 +280,7 @@ export const LLM_FLOWS = [
   flow('bookmarked', 'qwen-embed', 'EMBED', 'Bookmarked embeds each bookmark and each search query, calling the model server directly.'),
   flow('bookmarked', 'pgvector', 'STORE', 'Saves the vector beside the bookmark and searches by cosine distance.'),
   flow('immich', 'immich-ml', 'VISION', 'Each new photo, and each search phrase, goes to Immich’s own service.'),
+  flow('immich', 'photo-vectors', 'STORE', 'Saves the vectors the vision models return beside each photo and face, and searches them by cosine distance.'),
   flow('bookmarked', 'openai', 'FALLBACK', 'Idle today: used only if the gateway setting is removed.'),
   flow('intervalai', 'interval-model', 'PREDICT', 'After each answer, sends 24 numbers describing the card and gets back the days until the next review. If the model server is down the app runs its own TensorFlow.js copy of the same network, and if that fails too it uses the classic SM-2 formula.'),
   flow('intervalai', 'e5', 'EMBED', 'Embeds each flashcard with E5 Large to find related ones.'),

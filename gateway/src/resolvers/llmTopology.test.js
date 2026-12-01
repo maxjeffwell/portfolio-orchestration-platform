@@ -70,6 +70,21 @@ test('bookmark vectors follow the Patroni cluster, not pods', () => {
   assert.ok(!JSON.stringify(LLM_NODES).includes('cnpg'));
 });
 
+test('each app that searches by meaning has a box for where its vectors are kept', () => {
+  const stores = (app) =>
+    LLM_FLOWS.filter((f) => f.from === app && f.signal === 'STORE').map((f) => f.to);
+  assert.deepEqual(stores('bookmarked'), ['pgvector']);
+  assert.deepEqual(stores('immich'), ['photo-vectors']);
+  assert.deepEqual(stores('intervalai'), ['qdrant']);
+
+  // Photo vectors are in the same Patroni cluster as the bookmark vectors.
+  const photos = node(OK, 'photo-vectors');
+  assert.equal(photos.location, 'VectorChord in HA Postgres');
+  assert.deepEqual([photos.health, photos.stat], ['HEALTHY', '3/3 running']);
+  const noLeader = node({ ...OK, patroni: { running: 3, seen: 3, primary: false } }, 'photo-vectors');
+  assert.equal(noLeader.health, 'OFFLINE');
+});
+
 test('hosted models and unmeasured callers carry no health at all', () => {
   for (const id of ['groq', 'anthropic', 'openai', 'runpod', 'tenants']) {
     assert.equal(node(OK, id).health, null);
