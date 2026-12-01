@@ -646,9 +646,15 @@ test('off-site backup: Cloudflare R2 is a second node, judged by its two daily j
   assert.equal(r2(ok).zone, 'CLOUD');
   assert.equal(r2(ok).health, 'HEALTHY');
   assert.deepEqual(r2(ok).services.map((s) => s.name), ['B2 Mirror Daily', 'Postgres Dump Nightly']);
-  // Both jobs run on the servers.
+  // R2 is fed by Backblaze B2 (the daily mirror) and by the servers, which run
+  // the mirror job and upload the Postgres dump.
   const sources = ok.links.filter((l) => l.target === 'offsite-r2').map((l) => l.source).sort();
-  assert.deepEqual(sources, ['cp-1', 'cp-2', 'cp-3']);
+  assert.deepEqual(sources, ['cp-1', 'cp-2', 'cp-3', 'offsite-backup']);
+  const mirror = ok.links.find((l) => l.source === 'offsite-backup' && l.target === 'offsite-r2');
+  assert.equal(mirror.type, 'OFFSITE_BACKUP');
+  assert.equal(mirror.status, 'HEALTHY');
+  // R2 never feeds anything.
+  assert.equal(ok.links.filter((l) => l.source === 'offsite-r2').length, 0);
 
   // A mirror that has not succeeded for three days is overdue; no figure is unknown.
   const stale = build({ ...OVERLAY_OK.offsite, r2MirrorAgeS: 3 * 86400 });

@@ -362,9 +362,10 @@ export const OFFSITE_NODE = {
 };
 
 // Cloudflare R2 holds a second off-site copy, with a different provider
-// (2026-11-27): a daily job mirrors every B2 bucket to it, and the HA Postgres
-// leader uploads its nightly logical dump there directly. Like B2, its health
-// is the freshness of those two jobs.
+// (2026-11-27). It has two feeds: a daily job mirrors six B2 buckets to it
+// (B2 is the source of that data; the job reads B2 with a read-only key), and
+// the HA Postgres leader uploads its nightly logical dump there directly. Like
+// B2, its health is the freshness of those two jobs.
 export const R2_NODE = {
   id: 'offsite-r2',
   displayName: 'Cloudflare R2',
@@ -524,8 +525,13 @@ export const LINK_DEFINITIONS = [
     type: 'OFFSITE_BACKUP',
   })),
 
-  // Both jobs that write to R2 run on the servers: the B2 mirror is a cluster
-  // CronJob pinned to them, the dump runs on whichever is the HA leader.
+  // R2's main feed is Backblaze B2 itself: the daily mirror copies B2's buckets
+  // to R2, so nothing reaches R2 that way without being in B2 first. Until
+  // 2026-11-30 this link was missing and R2 looked fed by the servers alone.
+  { source: OFFSITE_NODE.id, target: R2_NODE.id, type: 'OFFSITE_BACKUP' },
+  // The servers connect to R2 as well: the mirror is a cluster CronJob pinned
+  // to them (its upload leaves from whichever runs it), and the Postgres dump
+  // is uploaded by whichever is the HA leader.
   ...CONTROL_PLANE.map((source) => ({ source, target: R2_NODE.id, type: 'OFFSITE_BACKUP' })),
 
   // One remaining iSCSI volume lives on the Synology.
