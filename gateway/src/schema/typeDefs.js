@@ -287,7 +287,6 @@ export const typeDefs = /* GraphQL */ `
     GARAGE
     BACKBLAZE_B2
     CLOUDFLARE_R2
-    VOLUME_SNAPSHOT
   }
 
   enum BackupStatus {

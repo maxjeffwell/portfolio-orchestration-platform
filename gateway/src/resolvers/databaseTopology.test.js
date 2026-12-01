@@ -12,10 +12,15 @@ const pod = (name, namespace, labels, node, ready = true) => ({
   ready,
 });
 
-const cnpgPods = (ready = true) => [
-  pod('cnpg-bookmarked-2', 'default', { 'cnpg.io/cluster': 'cnpg-bookmarked', 'cnpg.io/instanceRole': 'replica' }, 'm920s'),
-  pod('cnpg-bookmarked-4', 'default', { 'cnpg.io/cluster': 'cnpg-bookmarked', 'cnpg.io/instanceRole': 'primary' }, 'elitedesk', ready),
-  pod('cnpg-bookmarked-1', 'default', { 'cnpg.io/cluster': 'cnpg-bookmarked', 'cnpg.io/instanceRole': 'replica' }, 'm720q'),
+// Redis HA as KubeBlocks labels it: two data pods carrying a role, and three
+// sentinels identified by their component name only.
+const REDIS = { 'app.kubernetes.io/instance': 'redis-ha' };
+const redisPods = (ready = true) => [
+  pod('redis-ha-redis-0', 'default', { ...REDIS, 'kubeblocks.io/role': 'secondary' }, 'm920s'),
+  pod('redis-ha-redis-1', 'default', { ...REDIS, 'kubeblocks.io/role': 'primary' }, 'elitedesk', ready),
+  ...['m720q', 'm920s', 'elitedesk'].map((node, i) =>
+    pod(`redis-ha-redis-sentinel-${i}`, 'default', { ...REDIS, 'apps.kubeblocks.io/component-name': 'redis-sentinel' }, node),
+  ),
 ];
 
 const db = (topology, id) => topology.databases.find((d) => d.id === id);
@@ -36,8 +41,10 @@ test('every app points at a defined database; only the known leftovers have no a
 test('wiring matches the connection settings read from the cluster', () => {
   const uses = (app) => DATABASE_APPS.find((a) => a.id === app).databases;
   assert.deepEqual(uses('pop-portfolio'), ['pg-ha', 'redis-ha']);
-  assert.deepEqual(uses('immich'), ['pg-immich', 'immich-redis']);
-  assert.deepEqual(uses('bookmarked'), ['pg-bookmarked', 'redis-ha']);
+  // Every Postgres application is on the Patroni cluster since 2026-12-01.
+  assert.deepEqual(uses('immich'), ['pg-ha', 'immich-redis']);
+  assert.deepEqual(uses('bookmarked'), ['pg-ha', 'redis-ha']);
+  assert.deepEqual(uses('code-talk'), ['pg-ha', 'redis-ha']);
   assert.deepEqual(uses('firebook'), ['firestore', 'redis-ha']);
   assert.deepEqual(uses('podrick'), ['prometheus']);
   for (const app of ['lunary', 'vaultwarden']) assert.deepEqual(uses(app), ['pg-ha']);
@@ -46,47 +53,59 @@ test('wiring matches the connection settings read from the cluster', () => {
 test('Velero covers database volumes, except MongoDB (dumped instead) and the cache', () => {
   const targets = (id) => DATABASES.find((d) => d.id === id).backups.map((b) => b.name);
   assert.ok(targets('redis-ha').includes('Velero daily volume copy'));
-  assert.ok(targets('pg-bookmarked').includes('Velero weekly off-site copy'));
-  // immich is not in the weekly off-site list.
-  assert.ok(!targets('pg-immich').includes('Velero weekly off-site copy'));
+  assert.ok(targets('qdrant-ha').includes('Velero weekly off-site copy'));
+  // HA Postgres runs outside Kubernetes, so Velero never sees it.
+  assert.ok(!targets('pg-ha').some((n) => n.startsWith('Velero')));
   assert.ok(!targets('mongo-intervalai').some((n) => n.startsWith('Velero')));
   assert.deepEqual(targets('immich-redis'), []);
 });
 
-test('instances carry role and machine, published by display name only', () => {
-  const bookmarked = db(buildDatabaseTopology(cnpgPods(), {}), 'pg-bookmarked');
+test('no CloudNativePG database is left, and Patroni is the only Postgres manager but Neon', () => {
+  const out = JSON.stringify(buildDatabaseTopology([], {}));
+  assert.ok(!/cloudnative|cnpg/i.test(out));
+  const postgres = DATABASES.filter((d) => d.engine === 'POSTGRES').map((d) => d.id);
+  assert.deepEqual(postgres, ['pg-ha', 'neon-tenantflow']);
+  assert.match(DATABASES.find((d) => d.id === 'pg-ha').manager, /^Patroni/);
+});
 
-  assert.equal(bookmarked.health, 'HEALTHY');
+test('instances carry role and machine, published by display name only', () => {
+  const redis = db(buildDatabaseTopology(redisPods(), {}), 'redis-ha');
+
+  assert.equal(redis.health, 'HEALTHY');
   assert.deepEqual(
-    bookmarked.instances.map((i) => [i.role, i.machineId, i.machineName]),
+    redis.instances.map((i) => [i.role, i.machineId, i.machineName]),
     [
-      ['REPLICA', 'cp-3', 'Control Plane 3'],
       ['REPLICA', 'cp-1', 'Control Plane 1'],
       ['PRIMARY', 'cp-2', 'Control Plane 2'],
+      ['SENTINEL', 'cp-3', 'Control Plane 3'],
+      ['SENTINEL', 'cp-1', 'Control Plane 1'],
+      ['SENTINEL', 'cp-2', 'Control Plane 2'],
     ],
   );
 
-  const out = JSON.stringify(buildDatabaseTopology(cnpgPods(), {}));
+  const out = JSON.stringify(buildDatabaseTopology(redisPods(), {}));
   for (const hostname of ['m920s', 'elitedesk', 'm720q']) assert.ok(!out.includes(hostname));
 });
 
 test('health: replica down is degraded, primary down or nothing running is offline', () => {
-  const [replica, primary] = cnpgPods();
-  const health = (pods) => db(buildDatabaseTopology(pods, {}), 'pg-bookmarked').health;
+  const [replica, primary, ...sentinels] = redisPods();
+  const health = (pods) => db(buildDatabaseTopology(pods, {}), 'redis-ha').health;
 
-  assert.equal(health([{ ...replica, ready: false }, primary]), 'DEGRADED');
-  assert.equal(health([replica, { ...primary, ready: false }]), 'OFFLINE');
+  assert.equal(health([{ ...replica, ready: false }, primary, ...sentinels]), 'DEGRADED');
+  assert.equal(health([replica, { ...primary, ready: false }, ...sentinels]), 'OFFLINE');
   assert.equal(health([primary]), 'DEGRADED');
   assert.equal(health([]), 'OFFLINE');
 });
 
 test('completed job pods and pods of other clusters are not counted as instances', () => {
   const pods = [
-    ...cnpgPods(),
-    { ...cnpgPods()[0], name: 'cnpg-bookmarked-initdb', phase: 'Succeeded' },
-    pod('cnpg-codetalk-2', 'default', { 'cnpg.io/cluster': 'cnpg-codetalk', 'cnpg.io/instanceRole': 'primary' }, 'm920s'),
+    ...redisPods(),
+    { ...redisPods()[0], name: 'redis-ha-redis-init', phase: 'Succeeded' },
+    pod('qdrant-ha-qdrant-0', 'qdrant', { 'app.kubernetes.io/instance': 'qdrant-ha' }, 'm920s'),
+    // Same labels, another namespace.
+    pod('redis-ha-redis-0', 'immich', { ...REDIS, 'kubeblocks.io/role': 'primary' }, 'm920s'),
   ];
-  assert.equal(db(buildDatabaseTopology(pods, {}), 'pg-bookmarked').instances.length, 3);
+  assert.equal(db(buildDatabaseTopology(pods, {}), 'redis-ha').instances.length, 5);
 });
 
 test('Patroni instances and the leader come from metrics', () => {
@@ -112,41 +131,42 @@ test('Patroni instances and the leader come from metrics', () => {
 });
 
 test('backup status: fresh is healthy, overdue is offline, no signal is unknown', () => {
-  const now = Date.UTC(2026, 10, 20, 12);
-  const backups = (signals) =>
-    db(buildDatabaseTopology(cnpgPods(), signals, now), 'pg-bookmarked').backups;
-  const base = (signals) => backups(signals).find((b) => b.target === 'BACKBLAZE_B2');
+  const now = Date.UTC(2026, 11, 1, 12);
+  const backups = (signals) => db(buildDatabaseTopology([], signals, now), 'pg-ha').backups;
+  const garage = (signals) => backups(signals).find((b) => b.name === 'Scheduled backup');
 
-  const fresh = base({ cnpgBarmanAge: { 'cnpg-bookmarked-4': 3600, 'cnpg-bookmarked-2': 9e8 } });
+  const fresh = garage({ pghaAge: { backup: 3600 } });
   assert.equal(fresh.status, 'HEALTHY');
   assert.equal(fresh.lastSuccess, new Date(now - 3600 * 1000).toISOString());
 
-  assert.equal(base({ cnpgBarmanAge: { 'cnpg-bookmarked-4': 3 * 86400 } }).status, 'OFFLINE');
-  assert.equal(base({}).status, 'UNKNOWN');
-  assert.equal(backups({}).find((b) => b.target === 'VOLUME_SNAPSHOT').status, 'UNKNOWN');
+  assert.equal(garage({ pghaAge: { backup: 3 * 86400 } }).status, 'OFFLINE');
+  assert.equal(garage({}).status, 'UNKNOWN');
+  assert.equal(garage({}).lastSuccess, null);
 });
 
-test('the B2 backup and the volume snapshot of a CNPG cluster each read their own signal', () => {
-  const now = Date.UTC(2026, 10, 20, 12);
-  const backups = (signals) =>
-    db(buildDatabaseTopology(cnpgPods(), signals, now), 'pg-bookmarked').backups;
-  const b2 = (signals) => backups(signals).find((b) => b.target === 'BACKBLAZE_B2');
-  const snapshot = (signals) => backups(signals).find((b) => b.target === 'VOLUME_SNAPSHOT');
+test('each HA Postgres backup reads its own signal, with its own deadline', () => {
+  const now = Date.UTC(2026, 11, 1, 12);
+  const status = (signals) =>
+    Object.fromEntries(
+      db(buildDatabaseTopology([], signals, now), 'pg-ha').backups.map((b) => [b.name, b.status]),
+    );
 
-  // A fresh snapshot says nothing about the off-site backup, and the reverse.
-  const onlySnapshot = { cnpgSnapshotAge: { 'cnpg-bookmarked-4': 3600 } };
-  assert.equal(snapshot(onlySnapshot).status, 'HEALTHY');
-  assert.equal(snapshot(onlySnapshot).lastSuccess, new Date(now - 3600 * 1000).toISOString());
-  assert.equal(b2(onlySnapshot).status, 'UNKNOWN');
+  // A fresh backup in Garage says nothing about the two off-site copies.
+  assert.deepEqual(status({ pghaAge: { backup: 3600 } }), {
+    'Scheduled backup': 'HEALTHY',
+    'Hourly off-site mirror': 'UNKNOWN',
+    'Nightly logical dump': 'UNKNOWN',
+    'Daily copy of the B2 backups': 'UNKNOWN',
+  });
 
-  const onlyBarman = { cnpgBarmanAge: { 'cnpg-bookmarked-4': 3600 } };
-  assert.equal(b2(onlyBarman).status, 'HEALTHY');
-  assert.equal(snapshot(onlyBarman).status, 'UNKNOWN');
+  // Five hours is fine for a daily job and overdue for the hourly mirror.
+  const fiveHours = { pghaAge: { backup: 5 * 3600, offsite: 5 * 3600, dumpR2: 5 * 3600 } };
+  assert.equal(status(fiveHours)['Scheduled backup'], 'HEALTHY');
+  assert.equal(status(fiveHours)['Nightly logical dump'], 'HEALTHY');
+  assert.equal(status(fiveHours)['Hourly off-site mirror'], 'OFFLINE');
 
-  // Only the primary reports a snapshot time; an overdue one is offline.
-  assert.equal(snapshot({ cnpgSnapshotAge: { 'cnpg-bookmarked-4': 3 * 86400 } }).status, 'OFFLINE');
-  // Another cluster's signal is not picked up.
-  assert.equal(snapshot({ cnpgSnapshotAge: { 'cnpg-codetalk-4': 3600 } }).status, 'UNKNOWN');
+  // The R2 copy of the B2 bucket is a cluster CronJob, not a pg-ha timer.
+  assert.equal(status({ cronAge: { 'b2-r2-mirror': 3600 } })['Daily copy of the B2 backups'], 'HEALTHY');
 });
 
 test('a hosted database has no instances here and is not reported as down', () => {

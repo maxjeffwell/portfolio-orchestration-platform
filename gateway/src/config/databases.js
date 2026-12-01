@@ -13,20 +13,19 @@
 //             keeps nothing across restarts) or EXTERNAL (a hosted service
 //             outside the cluster: no instances here, nothing to monitor)
 //   backups   `source` names the live signal that proves the backup ran:
-//               cnpg       CloudNativePG "last available backup" for a cluster
 //               cron       last success of a Kubernetes CronJob
 //               velero     last success of a Velero schedule (Velero copies the
 //                          volume's files; `daily-backup` covers every
 //                          namespace, `weekly-offsite` a fixed list)
 //               pgha       the HA Postgres backup / off-site mirror / R2 dump timers
-//             `target` is GARAGE, BACKBLAZE_B2, CLOUDFLARE_R2 or VOLUME_SNAPSHOT
+//             `target` is GARAGE, BACKBLAZE_B2 or CLOUDFLARE_R2
 
 const HOUR = 3600;
 const DAY = 86400;
 
 // Velero file-level copies. The daily one goes to Garage and covers every
 // namespace; the weekly one goes to Backblaze B2 and covers a fixed list of
-// namespaces (immich is not on it).
+// namespaces.
 const VELERO_DAILY = {
   name: 'Velero daily volume copy',
   target: 'GARAGE',
@@ -65,36 +64,6 @@ const dailyDump = (cronjob, name = 'Daily dump (restore-tested weekly)') => ({
   maxAgeS: 26 * HOUR,
 });
 
-const cnpg = ({ id, displayName, namespace, cluster, scraped = true, offsite = true, extra = [] }) => ({
-  id,
-  displayName,
-  engine: 'POSTGRES',
-  manager: 'CloudNativePG',
-  // 3 since 2026-11-28: one per storage server, quorum synchronous replication.
-  expectedInstances: 3,
-  pods: { namespace, labels: { 'cnpg.io/cluster': cluster }, roleLabel: 'cnpg.io/instanceRole' },
-  storage: 'MAYASTOR',
-  backups: [
-    {
-      name: 'Base backup + WAL archive',
-      target: 'BACKBLAZE_B2',
-      // A cluster in a namespace Prometheus does not scrape has no live signal
-      // (pass scraped: false). None is in that position at the moment.
-      source: scraped ? { type: 'cnpg', kind: 'barman', cluster } : null,
-      maxAgeS: 26 * HOUR,
-    },
-    {
-      name: 'Daily volume snapshot',
-      target: 'VOLUME_SNAPSHOT',
-      source: scraped ? { type: 'cnpg', kind: 'snapshot', cluster } : null,
-      maxAgeS: 26 * HOUR,
-    },
-    VELERO_DAILY,
-    ...(offsite ? [VELERO_OFFSITE] : []),
-    ...extra,
-  ],
-});
-
 // Velero deliberately skips the MongoDB data volumes (they are annotated as
 // excluded): these are backed up logically instead.
 const mongo = ({ id, displayName, cluster, cronjob }) => ({
@@ -117,20 +86,15 @@ const mongo = ({ id, displayName, cluster, cronjob }) => ({
 });
 
 const CATALOG = [
-  cnpg({ id: 'pg-bookmarked', displayName: 'Bookmarked', namespace: 'default', cluster: 'cnpg-bookmarked' }),
-  cnpg({
-    id: 'pg-codetalk',
-    displayName: 'Code Talk',
-    namespace: 'default',
-    cluster: 'cnpg-codetalk',
-    extra: [dailyDump('postgresql-backup'), DUMPS_OFFSITE],
-  }),
-  cnpg({ id: 'pg-immich', displayName: 'Immich', namespace: 'immich', cluster: 'cnpg-immich', offsite: false }),
+  // Every Postgres database in the homelab lives here since 2026-12-01, when
+  // the last three CloudNativePG clusters (Bookmarked, Code Talk, Immich) were
+  // moved in and the operator was removed. The count is the application
+  // databases on the cluster; update it when one is added or dropped.
   {
     id: 'pg-ha',
     displayName: 'HA Postgres',
     engine: 'POSTGRES',
-    manager: 'Patroni · 7 databases',
+    manager: 'Patroni · 10 databases',
     expectedInstances: 3,
     patroni: { scope: 'pg-ha' },
     storage: 'HOST_DISK',
@@ -280,9 +244,9 @@ export const DATABASES = CATALOG.map(withR2Mirror);
 // Which application talks to which data store, read from each workload's
 // connection settings (host and database name only).
 export const DATABASE_APPS = [
-  { id: 'bookmarked', displayName: 'Bookmarked', databases: ['pg-bookmarked', 'redis-ha'] },
-  { id: 'code-talk', displayName: 'Code Talk', databases: ['pg-codetalk', 'redis-ha'] },
-  { id: 'immich', displayName: 'Immich', databases: ['pg-immich', 'immich-redis'] },
+  { id: 'bookmarked', displayName: 'Bookmarked', databases: ['pg-ha', 'redis-ha'] },
+  { id: 'code-talk', displayName: 'Code Talk', databases: ['pg-ha', 'redis-ha'] },
+  { id: 'immich', displayName: 'Immich', databases: ['pg-ha', 'immich-redis'] },
   { id: 'pop-portfolio', displayName: 'Pop!_Portfolio', databases: ['pg-ha', 'redis-ha'] },
   { id: 'vertex-platform', displayName: 'Vertex Platform', databases: ['pg-ha', 'redis-ha', 'influxdb', 'kafka'] },
   { id: 'lunary', displayName: 'Lunary', databases: ['pg-ha'] },

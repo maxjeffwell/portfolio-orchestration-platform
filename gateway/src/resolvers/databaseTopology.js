@@ -69,14 +69,6 @@ function backupAge(source, signals) {
   if (source.type === 'cron') return signals.cronAge?.[source.cronjob] ?? null;
   if (source.type === 'velero') return signals.veleroAge?.[source.schedule] ?? null;
   if (source.type === 'pgha') return signals.pghaAge?.[source.kind] ?? null;
-  if (source.type === 'cnpg') {
-    // Reported per instance; the freshest instance of the cluster counts.
-    const byPod = source.kind === 'snapshot' ? signals.cnpgSnapshotAge : signals.cnpgBarmanAge;
-    const ages = Object.entries(byPod ?? {})
-      .filter(([pod]) => pod.startsWith(`${source.cluster}-`))
-      .map(([, age]) => age);
-    return ages.length ? Math.min(...ages) : null;
-  }
   return null;
 }
 
