@@ -2,8 +2,11 @@
 //
 // Hand-maintained from the live configuration (CoreDNS and node-local-dns
 // Corefiles, each node's resolv.conf, the routers' dnsmasq and Unbound
-// settings, Blocky's config, Headscale's DNS section), read on 2026-11-20,
+// settings, Blocky's config, Headscale's DNS section), read on 2026-12-01,
 // and from a test of where queries sent through Tailscale's forwarder exit.
+// Since 2026-12-01 every node gives the kubelet its own resolver file, so pods
+// no longer inherit the host's search suffixes or, on Control Plane 1, the
+// host's Tailscale forwarder.
 // Nothing here is discovered at runtime except the health figures; update it
 // when a resolver's settings change. No addresses are listed.
 
@@ -53,7 +56,7 @@ export const DNS_RESOLVERS = [
     id: 'blocky',
     displayName: 'Blocky',
     location: 'ASUSTOR NAS',
-    role: 'An ad-blocking resolver with its own copy of the home.arpa names. It asks both routers at once and uses the faster answer. Nothing uses it by default.',
+    role: 'An ad-blocking resolver with its own copy of the home.arpa names. It asks both routers at once and uses the faster answer. The containers on that NAS use it; nothing else does by default.',
     signal: 'blocky',
   },
   {
@@ -63,10 +66,12 @@ export const DNS_RESOLVERS = [
     role: 'A small forwarder that Tailscale puts in front of the system resolver on hosts without systemd-resolved. It answers tailnet names itself and passes everything else on; those queries end up at the primary router like any other.',
   },
   {
+    // The id is kept from when this was the cloud host's resolvers: the site
+    // places each box on its map by id.
     id: 'provider',
-    displayName: 'Provider resolvers',
+    displayName: 'Public resolver',
     location: 'Internet',
-    role: "The cloud host's own resolvers.",
+    role: "Cloudflare's public resolver, used only by pods on the Edge VPS. It checks DNSSEC signatures on every answer.",
   },
   {
     id: 'authoritative',
@@ -79,10 +84,9 @@ export const DNS_RESOLVERS = [
 export const DNS_CLIENTS = [
   {
     id: 'pod',
-    displayName: 'A pod on most home nodes',
-    detail: 'Control Plane 2 and 3, both GPU workers, GPU Workstation',
+    displayName: 'A pod on a home node',
+    detail: 'All three control-plane servers, both GPU workers, GPU Workstation',
   },
-  { id: 'pod-cp1', displayName: 'A pod on Control Plane 1', detail: "That node asks through Tailscale's forwarder" },
   { id: 'pod-vps', displayName: 'A pod on the Edge VPS', detail: 'The one node outside the home' },
   { id: 'lan', displayName: 'A device on the home LAN', detail: 'Using the DNS the router hands out' },
   { id: 'blocky-client', displayName: 'A device pointed at Blocky', detail: 'Opt-in ad blocking' },
@@ -118,7 +122,6 @@ const POD_HOME = [
   hop('coredns', 'router-dnsmasq', 'CoreDNS forwards to the resolvers of the node its pod runs on: the primary router first.'),
   hop('coredns', 'mesh-unbound', 'Second choice if the primary router does not answer.', true),
   hop('mesh-unbound', 'router-dnsmasq', 'The mesh node passes home.arpa on to the primary router, the one place those names live.', true),
-  hop('coredns', 'tailscale', 'The CoreDNS pod on Control Plane 1 goes through the Tailscale resolver instead, which sends home.arpa to the same two routers.', true),
 ];
 const RECURSE = (from) => [
   hop(from, 'router-unbound', 'dnsmasq keeps no cache and hands the query to Unbound on the same router.'),
@@ -143,21 +146,6 @@ export const DNS_PATHS = {
     ],
   },
 
-  'pod-cp1|cluster': { summary: 'Stays inside the cluster.', hops: CLUSTER_NAME },
-  'pod-cp1|home': {
-    summary: 'Through CoreDNS, then out to the primary router, which owns home.arpa.',
-    hops: POD_HOME,
-  },
-  'pod-cp1|internet': {
-    summary: "One extra hop through Tailscale's forwarder, then the same route as every other home node.",
-    hops: [
-      POD_ASKS,
-      hop('node-local', 'tailscale', "Names that are not special go to the node's own resolver, which on this node is Tailscale's forwarder."),
-      hop('tailscale', 'router-dnsmasq', 'The forwarder passes it on, and it arrives at the primary router. Measured, not assumed: the answer leaves the network by the same exit as a query sent to the router directly.'),
-      ...RECURSE('router-dnsmasq'),
-    ],
-  },
-
   'pod-vps|cluster': {
     summary: 'Crosses the tailnet to CoreDNS at home.',
     hops: [
@@ -171,11 +159,11 @@ export const DNS_PATHS = {
     hops: POD_HOME,
   },
   'pod-vps|internet': {
-    summary: "Resolved by the cloud host's resolvers; never touches the home network.",
+    summary: 'Resolved by a public resolver; never touches the home network.',
     hops: [
       POD_ASKS,
-      hop('node-local', 'provider', "Names that are not special go to the node's own resolvers, which here are the cloud host's."),
-      hop('provider', 'authoritative', 'The provider resolves it.'),
+      hop('node-local', 'provider', 'Names that are not special go to the resolvers set for pods on this node, which here is a public resolver.'),
+      hop('provider', 'authoritative', 'The public resolver resolves it.'),
     ],
   },
 

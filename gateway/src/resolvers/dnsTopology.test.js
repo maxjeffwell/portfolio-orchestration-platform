@@ -48,7 +48,7 @@ test('internet names from a pod skip CoreDNS; cluster names never leave the clus
   assert.deepEqual(targets('pod|cluster'), ['node-local', 'coredns', 'kube-api']);
   assert.equal(DNS_PATHS['lan|cluster'].resolves, false);
   // Every internet lookup made at home ends at the primary router's Unbound.
-  for (const client of ['pod', 'pod-cp1', 'lan', 'blocky-client', 'tailscale-host']) {
+  for (const client of ['pod', 'lan', 'blocky-client', 'tailscale-host']) {
     assert.ok(targets(`${client}|internet`).includes('router-unbound'), client);
   }
 });
