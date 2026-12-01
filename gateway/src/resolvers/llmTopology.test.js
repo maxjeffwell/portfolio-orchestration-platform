@@ -94,14 +94,14 @@ test('hosted models and unmeasured callers carry no health at all', () => {
 
 test('one model server copy down degrades its models; all down takes them offline', () => {
   const off = { ready: 0, wanted: 1 };
-  const one = { ...OK, workloads: { ...OK.workloads, 'embeddings-predictor': off } };
+  const one = { ...OK, workloads: { ...OK.workloads, 'embeddings-2-predictor': off } };
   assert.equal(node(one, 'qwen-embed').health, 'DEGRADED');
   assert.equal(node(one, 'interval-model').health, 'DEGRADED');
   assert.equal(node(one, 'qwen-chat').health, 'HEALTHY');
 
   const both = {
     ...OK,
-    workloads: { ...OK.workloads, 'embeddings-predictor': off, 'embeddings-2-predictor': off, 'embeddings-3-predictor': off },
+    workloads: { ...OK.workloads, 'embeddings-2-predictor': off, 'embeddings-3-predictor': off },
   };
   assert.equal(node(both, 'qwen-embed').health, 'OFFLINE');
   assert.equal(node(both, 'interval-model').health, 'OFFLINE');
