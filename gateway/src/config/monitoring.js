@@ -4,6 +4,8 @@
 // Hand-maintained from the live configuration (the Alloy pipelines, the
 // Prometheus, Mimir, Tempo and Alertmanager settings, Grafana's datasources),
 // read on 2026-11-20. Health and throughput are live; the structure is not.
+// Percona Monitoring and Management (PMM) added 2026-11-30: a second,
+// self-contained path that watches only the MongoDB clusters.
 //
 //   stage    column on the page, left to right
 //   signal   which live figures to attach (see resolvers/monitoringTopology.js)
@@ -78,6 +80,13 @@ export const MONITORING_NODES = [
     location: 'Visitors to the web apps',
     role: 'Front-end errors, web vitals and traces sent from the page itself (Faro).',
   },
+  {
+    id: 'mongodb',
+    stage: 'SOURCE',
+    displayName: 'MongoDB clusters',
+    location: 'Three replica sets, nine pods',
+    role: 'The Percona MongoDB databases behind three of the apps. Each server reports its own counters and replication state and, with its profiler switched on, keeps a record of every operation slower than 100 ms. Their pod logs take the normal path through Alloy like any other pod.',
+  },
 
   // --- collectors
   {
@@ -111,6 +120,20 @@ export const MONITORING_NODES = [
     location: 'One pod in the cluster',
     role: 'A translator for gear that only speaks SNMP. Prometheus asks it once a minute, it asks the Synology NAS over SNMP and hands back the answer as metrics: how full each storage volume is. Network counters and hardware readings from the NAS units and the main router are polled separately, by Alloy on the NAS.',
     signal: { workloads: ['snmp-exporter'], up: 'snmp-synology' },
+  },
+  {
+    id: 'pmm-client',
+    stage: 'COLLECT',
+    displayName: 'PMM clients',
+    location: 'A sidecar in each MongoDB pod',
+    role: "Percona's agent, added to every MongoDB pod by the database operator. Next to the database it runs a MongoDB exporter, a host exporter and a reader for the profiler's slow-operation records, and pushes what they gather to the PMM server. It reaches the database over localhost, so no database port is opened for monitoring.",
+    signal: {
+      workloads: [
+        'mongodb-educationelly-rs0',
+        'mongodb-educationelly-graphql-rs0',
+        'mongodb-intervalai-rs0',
+      ],
+    },
   },
 
   // --- stores
@@ -161,6 +184,14 @@ export const MONITORING_NODES = [
     location: 'Seven-node object store',
     role: 'The disks underneath Mimir, Tempo and Pyroscope.',
     signal: { up: 'garage' },
+  },
+  {
+    id: 'pmm-server',
+    stage: 'STORE',
+    displayName: 'PMM',
+    location: 'One pod, reached over the tailnet only',
+    role: 'Percona Monitoring and Management: a monitoring server built for databases. It keeps the MongoDB metrics and slow-query samples in its own stores and serves its own dashboards and Query Analytics, which shows which queries cost the most time. It stands apart from the rest of this map: Prometheus does not scrape it, Grafana does not read it, and it sends no alerts.',
+    signal: { workloads: ['pmm'] },
   },
 
   // --- read and evaluate
@@ -241,6 +272,8 @@ export const MONITORING_FLOWS = [
   flow('alloy', 'mimir', 'METRICS', 'Remote-written to Mimir for long-term keeping.'),
   flow('alloy', 'prometheus', 'METRICS', 'A copy of host metrics is also remote-written to Prometheus.'),
   flow('alloy-nas', 'mimir', 'METRICS', 'Remote-written to Mimir across the tailnet.'),
+  flow('mongodb', 'pmm-client', 'METRICS', 'Exporters in the sidecar read each database server over localhost: operation counters, replication state, cache use and the host it runs on.'),
+  flow('pmm-client', 'pmm-server', 'METRICS', 'Pushed to the PMM server, which keeps them in its own time-series store.'),
 
   // logs
   flow('workloads', 'alloy', 'LOGS', 'Alloy tails every pod log on its node.'),
@@ -250,6 +283,8 @@ export const MONITORING_FLOWS = [
   flow('alloy', 'loki', 'LOGS', 'Pushed to Loki on the NAS.'),
   flow('alloy-receivers', 'loki', 'LOGS', 'Pushed to Loki on the NAS.'),
   flow('alloy-nas', 'loki', 'LOGS', 'Written to Loki on the same machine.'),
+  flow('mongodb', 'pmm-client', 'LOGS', "Not pod logs: the database profiler's records of slow operations, read by the sidecar."),
+  flow('pmm-client', 'pmm-server', 'LOGS', 'Sent as query samples for Query Analytics.'),
 
   // traces
   flow('workloads', 'alloy-receivers', 'TRACES', 'Instrumented apps send OpenTelemetry traces.'),

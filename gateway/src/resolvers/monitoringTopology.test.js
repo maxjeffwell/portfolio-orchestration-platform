@@ -84,3 +84,36 @@ test('pushover: healthy with no failures, degraded on a failure or when Alertman
   assert.equal(failed.stat, '3 sent in 7 days · 2 failed today');
   assert.equal(node({ ...OK, pushoverSent7d: null, pushoverFailed24h: null }, 'pushover').health, 'DEGRADED');
 });
+
+test('PMM: a separate path for MongoDB, from the clusters through the sidecars to its own server', () => {
+  const has = (from, to, signal) =>
+    MONITORING_FLOWS.some((f) => f.from === from && f.to === to && f.signal === signal);
+  assert.ok(has('mongodb', 'pmm-client', 'METRICS') && has('pmm-client', 'pmm-server', 'METRICS'));
+  assert.ok(has('mongodb', 'pmm-client', 'LOGS') && has('pmm-client', 'pmm-server', 'LOGS'));
+  // It is an island: nothing in the main stack reads from the PMM server.
+  assert.equal(MONITORING_FLOWS.filter((f) => f.from === 'pmm-server').length, 0);
+  assert.equal(MONITORING_FLOWS.filter((f) => f.to === 'pmm-server' && f.from !== 'pmm-client').length, 0);
+
+  assert.equal(node(OK, 'pmm-server').stage, 'STORE');
+  assert.equal(node(OK, 'mongodb').health, null);
+  // Health comes from the pods the pieces run in: the PMM pod, and the three
+  // MongoDB StatefulSets whose pods carry the sidecar.
+  const live = {
+    ...OK,
+    workloads: {
+      ...OK.workloads,
+      pmm: { ready: 1, wanted: 1 },
+      'mongodb-educationelly-rs0': { ready: 3, wanted: 3 },
+      'mongodb-educationelly-graphql-rs0': { ready: 3, wanted: 3 },
+      'mongodb-intervalai-rs0': { ready: 3, wanted: 3 },
+    },
+  };
+  assert.equal(node(live, 'pmm-server').stat, '1/1 running');
+  assert.equal(node(live, 'pmm-server').health, 'HEALTHY');
+  assert.equal(node(live, 'pmm-client').stat, '9/9 running');
+  const down = { ...live, workloads: { ...live.workloads, pmm: { ready: 0, wanted: 1 } } };
+  assert.equal(node(down, 'pmm-server').health, 'OFFLINE');
+  const one = { ...live, workloads: { ...live.workloads, 'mongodb-intervalai-rs0': { ready: 2, wanted: 3 } } };
+  assert.equal(node(one, 'pmm-client').health, 'DEGRADED');
+  assert.equal(node(one, 'pmm-client').stat, '8/9 running');
+});
