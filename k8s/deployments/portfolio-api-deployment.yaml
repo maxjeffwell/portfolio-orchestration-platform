@@ -20,7 +20,7 @@ spec:
   template:
     metadata:
       annotations:
-        el-jefe.me/database: "patroni-2026-10-23"   # auth DB moved to the Patroni HA cluster; bump to roll pods
+        el-jefe.me/database: "patroni-2026-12-01-verify-full"   # auth DB on Patroni; URL = pg-ha.home.arpa, sslmode=verify-full since 2026-12-01; bump to roll pods
       labels:
         app: portfolio-api
     spec:
