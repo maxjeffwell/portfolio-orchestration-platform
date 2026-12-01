@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildMonitoringTopology } from './monitoringTopology.js';
+import { parsePmmAgents } from '../lib/monitoringClient.js';
 import {
   MONITORING_STAGES,
   MONITORING_NODES,
@@ -116,4 +117,42 @@ test('PMM: a separate path for MongoDB, from the clusters through the sidecars t
   const one = { ...live, workloads: { ...live.workloads, 'mongodb-intervalai-rs0': { ready: 2, wanted: 3 } } };
   assert.equal(node(one, 'pmm-client').health, 'DEGRADED');
   assert.equal(node(one, 'pmm-client').stat, '8/9 running');
+});
+
+test('PMM: the name is spelled out, and clients show whether each is connected to the server', () => {
+  assert.equal(node(OK, 'pmm-server').displayName, 'Percona Monitoring and Management (PMM)');
+
+  const sets = {
+    'mongodb-educationelly-rs0': { ready: 3, wanted: 3 },
+    'mongodb-educationelly-graphql-rs0': { ready: 3, wanted: 3 },
+    'mongodb-intervalai-rs0': { ready: 3, wanted: 3 },
+  };
+  const live = (pmmAgents) => ({ ...OK, workloads: { ...OK.workloads, ...sets }, pmmAgents });
+
+  const all = node(live({ total: 9, connected: 9, down: [] }), 'pmm-client');
+  assert.equal(all.stat, '9/9 running · 9/9 connected to PMM');
+  assert.equal(all.health, 'HEALTHY');
+
+  // Every pod is running, but one agent has lost the server: that is named.
+  const one = node(live({ total: 9, connected: 8, down: ['intervalai-rs0-1'] }), 'pmm-client');
+  assert.equal(one.stat, '9/9 running · 8/9 connected to PMM · not connected: intervalai-rs0-1');
+  assert.equal(one.health, 'DEGRADED');
+  assert.equal(node(live({ total: 9, connected: 0, down: ['a'] }), 'pmm-client').health, 'OFFLINE');
+
+  // PMM not asked (no token) or not answering: only the pods are reported.
+  assert.equal(node(live(null), 'pmm-client').stat, '9/9 running');
+  assert.equal(node(live(undefined), 'pmm-client').health, 'HEALTHY');
+});
+
+test('PMM: agent rows are counted per client, without the server\'s own agent', () => {
+  const row = (node_name, value) => ({ metric: { node_name, agent_type: 'pmm-agent' }, value: [0, String(value)] });
+  const parsed = parsePmmAgents([
+    row('pmm-server', 1),
+    row('percona-mongodb-mongodb-intervalai-rs0-0', 1),
+    row('percona-mongodb-mongodb-intervalai-rs0-1', 0),
+    row('percona-mongodb-mongodb-educationelly-rs0-2', 1),
+  ]);
+  assert.deepEqual(parsed, { total: 3, connected: 2, down: ['intervalai-rs0-1'] });
+  assert.equal(parsePmmAgents([row('pmm-server', 1)]), null);
+  assert.equal(parsePmmAgents(undefined), null);
 });

@@ -80,11 +80,63 @@ async function fetchJobs() {
   return { ...prometheus, ...mimir };
 }
 
+// Percona Monitoring and Management keeps its own list of the client agents
+// and whether each is connected right now. Nothing outside PMM has that, so it
+// is read from PMM itself: an instant query through PMM's built-in Grafana,
+// with a read-only (Viewer) service-account token. Unset token = not asked.
+const PMM_URL = process.env.PMM_URL || 'http://monitoring-service.pmm.svc:80';
+const PMM_TOKEN = process.env.PMM_TOKEN || '';
+const PMM_NODE_PREFIX = 'percona-mongodb-mongodb-';
+let pmmDatasourceUid = null;
+
+async function pmmGet(path) {
+  const res = await fetch(`${PMM_URL}${path}`, {
+    headers: { Authorization: `Bearer ${PMM_TOKEN}` },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw new Error(`PMM answered ${res.status}`);
+  return res.json();
+}
+
+// Rows of pmm_managed_inventory_agents{agent_type="pmm-agent"}: one per client,
+// value 1 while it is connected. The server's own agent is left out.
+export function parsePmmAgents(rows) {
+  const clients = (rows ?? []).filter((r) => r.metric?.node_name && r.metric.node_name !== 'pmm-server');
+  if (clients.length === 0) return null;
+  const short = (name) => (name.startsWith(PMM_NODE_PREFIX) ? name.slice(PMM_NODE_PREFIX.length) : name);
+  const down = clients
+    .filter((r) => parseFloat(r.value?.[1]) !== 1)
+    .map((r) => short(r.metric.node_name))
+    .sort();
+  return { total: clients.length, connected: clients.length - down.length, down };
+}
+
+// { total, connected, down: [names] }, or null when PMM was not asked or did not answer.
+async function fetchPmmAgents() {
+  if (!PMM_TOKEN) return null;
+  try {
+    if (!pmmDatasourceUid) {
+      const sources = await pmmGet('/graph/api/datasources');
+      pmmDatasourceUid = sources.find((d) => d.type === 'prometheus' && d.isDefault)?.uid ?? null;
+      if (!pmmDatasourceUid) throw new Error('no default metrics datasource in PMM');
+    }
+    const promql = encodeURIComponent('pmm_managed_inventory_agents{agent_type="pmm-agent"}');
+    const data = await pmmGet(
+      `/graph/api/datasources/proxy/uid/${pmmDatasourceUid}/api/v1/query?query=${promql}`,
+    );
+    return parsePmmAgents(data.data?.result);
+  } catch (err) {
+    console.error('[monitoringClient] PMM agent query failed:', err.message);
+    return null;
+  }
+}
+
 export async function fetchMonitoringSignals() {
   const q = (promql) => query(PROMETHEUS_URL, promql).then(number);
-  const [workloads, jobs, figures] = await Promise.all([
+  const [workloads, jobs, pmmAgents, figures] = await Promise.all([
     fetchWorkloads(),
     fetchJobs(),
+    fetchPmmAgents(),
     Promise.all([
       q('count(up)'),
       q('count(up == 1)'),
@@ -120,6 +172,7 @@ export async function fetchMonitoringSignals() {
   return {
     workloads,
     jobs,
+    pmmAgents,
     targets,
     targetsUp,
     promSeries,

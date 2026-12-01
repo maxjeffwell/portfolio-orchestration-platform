@@ -99,6 +99,17 @@ function nodeStatus(signal, s) {
     health = health ? worst(health, j.health) : j.health;
     if (!signal.inferred) parts.push(j.counts);
   }
+  // PMM's own view of its clients: pods can be running with an agent that has
+  // lost its connection to the server. No answer from PMM changes nothing here.
+  if (signal.pmmAgents && s.pmmAgents) {
+    const { total, connected, down } = s.pmmAgents;
+    let one = 'DEGRADED';
+    if (connected <= 0) one = 'OFFLINE';
+    else if (connected >= total) one = 'HEALTHY';
+    health = health ? worst(health, one) : one;
+    parts.push(`${connected}/${total} connected to PMM`);
+    if (down.length > 0) parts.push(`not connected: ${down.join(', ')}`);
+  }
   if (signal.cron) {
     const age = s.heartbeatAgeS;
     if (age == null) health = 'DEGRADED';

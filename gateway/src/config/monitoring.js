@@ -126,13 +126,15 @@ export const MONITORING_NODES = [
     stage: 'COLLECT',
     displayName: 'PMM clients',
     location: 'A sidecar in each MongoDB pod',
-    role: "Percona's agent, added to every MongoDB pod by the database operator. Next to the database it runs a MongoDB exporter, a host exporter and a reader for the profiler's slow-operation records, and pushes what they gather to the PMM server. It reaches the database over localhost, so no database port is opened for monitoring.",
+    role: "The Percona Monitoring and Management agent, added to every MongoDB pod by the database operator. Next to the database it runs a MongoDB exporter, a host exporter and a reader for the profiler's slow-operation records, and pushes what they gather to the PMM server. It reaches the database over localhost, so no database port is opened for monitoring.",
+    // pmmAgents: PMM's own count of clients connected to it right now.
     signal: {
       workloads: [
         'mongodb-educationelly-rs0',
         'mongodb-educationelly-graphql-rs0',
         'mongodb-intervalai-rs0',
       ],
+      pmmAgents: true,
     },
   },
 
@@ -188,9 +190,9 @@ export const MONITORING_NODES = [
   {
     id: 'pmm-server',
     stage: 'STORE',
-    displayName: 'PMM',
+    displayName: 'Percona Monitoring and Management (PMM)',
     location: 'One pod, reached over the tailnet only',
-    role: 'Percona Monitoring and Management: a monitoring server built for databases. It keeps the MongoDB metrics and slow-query samples in its own stores and serves its own dashboards and Query Analytics, which shows which queries cost the most time. It stands apart from the rest of this map: Prometheus does not scrape it, Grafana does not read it, and it sends no alerts.',
+    role: 'A monitoring server built for databases. It keeps the MongoDB metrics and slow-query samples in its own stores and serves its own dashboards and Query Analytics, which shows which queries cost the most time. It stands apart from the rest of this map: Prometheus does not scrape it, Grafana does not read it, and it sends no alerts.',
     signal: { workloads: ['pmm'] },
   },
 
