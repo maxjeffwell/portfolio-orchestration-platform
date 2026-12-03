@@ -20,7 +20,7 @@ import notificationRoutes from './routes/notificationRoutes.js';
 import webhookRoutes from './routes/webhookRoutes.js';
 import gotifyService from './services/gotifyService.js';
 import eventMonitorService from './services/eventMonitorService.js';
-import { authMiddleware } from './middleware/auth.js';
+import { authMiddleware, socketAuthMiddleware } from './middleware/auth.js';
 import { READ_ONLY, readOnlyGuard } from './middleware/readOnly.js';
 import errorHandler from './middleware/errorHandler.js';
 import requestIdMiddleware from './middleware/requestId.js';
@@ -88,8 +88,9 @@ app.use('/api/deployments', authMiddleware, readOnlyGuard, deploymentRoutes);
 // blocked them instead, which also broke the Metrics page's first request.
 app.use('/api/metrics', authMiddleware, metricsRoutes);
 
-// Read-only Prometheus proxy, no auth required
-app.use('/api/prometheus', prometheusRoutes);
+// Prometheus proxy: requires a login too (2026-12-03). It forwards queries to Prometheus, which
+// knows every scrape target, node name and internal address; it was open to the internet.
+app.use('/api/prometheus', authMiddleware, prometheusRoutes);
 
 // AI routes (protected - requires authentication)
 app.use('/api/ai', authMiddleware, aiRoutes);
@@ -110,6 +111,11 @@ app.use((req, res) => {
 
 // Error handling middleware (must be last)
 app.use(errorHandler);
+
+// WebSocket connections need the same token as the REST routes (2026-12-03): the feeds below
+// push pod, deployment, metrics and notification data that those routes only give to logged-in
+// users. The dashboard already sends its token in the handshake.
+io.use(socketAuthMiddleware);
 
 // WebSocket connection handling
 io.on('connection', (socket) => {

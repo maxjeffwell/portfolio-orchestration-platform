@@ -67,3 +67,33 @@ export const optionalAuth = (req, res, next) => {
     next();
   }
 };
+
+/**
+ * Socket.IO counterpart of authMiddleware (2026-12-03).
+ *
+ * The socket pushes the same data the protected REST routes return (pods, deployments,
+ * metrics, notifications), so a connection needs the same token. The dashboard sends it in the
+ * handshake (`auth: { token }`, see dashboard/src/services/socketService.js); a Bearer header
+ * is accepted too. Without a valid token the connection is refused before any handler runs.
+ *
+ * Usage: io.use(socketAuthMiddleware) before io.on('connection', ...).
+ */
+export const socketAuthMiddleware = (socket, next) => {
+  try {
+    const handshake = socket.handshake || {};
+    let token = handshake.auth?.token;
+    const header = handshake.headers?.authorization;
+    if (!token && typeof header === 'string' && header.startsWith('Bearer ')) {
+      token = header.substring(7);
+    }
+    const decoded = typeof token === 'string' && token ? verifyToken(token) : null;
+    if (!decoded) {
+      return next(new Error('Unauthorized'));
+    }
+    socket.user = decoded;
+    return next();
+  } catch (error) {
+    logger.error('Socket auth error:', error);
+    return next(new Error('Unauthorized'));
+  }
+};
