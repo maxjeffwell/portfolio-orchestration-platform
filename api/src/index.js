@@ -82,8 +82,13 @@ app.use('/api/auth', authRoutes);
 app.use('/api/pods', authMiddleware, readOnlyGuard, podRoutes);
 app.use('/api/deployments', authMiddleware, readOnlyGuard, deploymentRoutes);
 
-// Read-only monitoring routes, no auth required
-app.use('/api/metrics', metricsRoutes);
+// Pod, node and cluster usage: require a login (2026-12-03). Every dashboard page is behind the
+// login screen and sends its token, so this costs logged-in users nothing. Until now these
+// routes were public and an edge rule (k8s/deployments/portfolio-api-metrics-block.yaml)
+// blocked them instead, which also broke the Metrics page's first request.
+app.use('/api/metrics', authMiddleware, metricsRoutes);
+
+// Read-only Prometheus proxy, no auth required
 app.use('/api/prometheus', prometheusRoutes);
 
 // AI routes (protected - requires authentication)
