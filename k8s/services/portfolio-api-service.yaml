@@ -5,6 +5,17 @@ metadata:
   namespace: default
   labels:
     app: portfolio-api
+  annotations:
+    # Session stickiness (2026-12-03). The live feed (socket.io) keeps its session in ONE API
+    # process. With two replicas and no stickiness, a client on the long-polling transport had
+    # about every second request rejected (400, "Session ID unknown") by the other replica.
+    # Traefik sets this cookie on the first response and keeps the browser on that replica; if
+    # the replica goes away, Traefik picks another and the feed reconnects.
+    traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.name: pop_api_affinity
+    traefik.ingress.kubernetes.io/service.sticky.cookie.secure: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.httponly: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.samesite: lax
 spec:
   type: ClusterIP
   selector:
