@@ -118,7 +118,9 @@ spec:
       requests: { cpu: 20m, memory: 64Mi }
   - name: neon-compute
     componentDef: neon-compute-1.0.1
-    serviceVersion: 1.0.0
+    # 1.1.0 = neon-custom:pg14-1.1.0 (adds pg_stat_statements, pg_buffercache);
+    # the release is added by neon-compute-version-patch.yaml.
+    serviceVersion: 1.1.0
     replicas: 1
     podUpdatePolicy: PreferInPlace
     # 2026-09-27: hard m720q pin -> soft preference for elitedesk, spreading

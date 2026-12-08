@@ -304,6 +304,8 @@ spec:
         key: node.kubernetes.io/unreachable
         operator: Exists
         tolerationSeconds: 30
-    serviceVersion: 1.0.0
+    # 1.1.0 = neon-custom:pg14-1.1.0 (adds pg_stat_statements, pg_buffercache);
+    # the release is added by neon-compute-version-patch.yaml.
+    serviceVersion: 1.1.0
   terminationPolicy: Delete
   topology: default

@@ -1,0 +1,50 @@
+# ComponentVersion neon-compute — LIVE PATCH (2026-12-07), not in the addon chart.
+#
+# Adds release pg14-1.1.0 (serviceVersion 1.1.0) next to the chart's
+# pg14-1.0.0. The image is maxjeffwell/neon-custom:pg14-1.1.0: the 1.0.0
+# image plus pg_stat_statements 1.9 and pg_buffercache 1.3, COMPILED from the
+# PostgreSQL source inside the image (Dockerfile: devops-portfolio-manager
+# docker/neon-custom/). Do not copy extension libraries from a newer Neon
+# image: they load, then report wrong numbers (struct layout differs from this
+# March 2023 PostgreSQL 14.6 build).
+#
+# Both Clusters run their neon-compute component on serviceVersion 1.1.0.
+# Pageserver, safekeeper and broker stay on 1.0.0.
+#
+# Second live change that belongs with this one (not stored here, the file
+# holds role password hashes): ConfigMap kb-system/neon-config-template, keys
+# spec.json and spec.prep.DOCKER.json, setting shared_preload_libraries is
+#   "neon,pg_stat_statements"      (chart default: "neon")
+# KubeBlocks does not watch that template. After editing it, render it into a
+# cluster and restart that compute (the pod is recreated) with:
+#   kubectl annotate component -n <ns> <cluster>-neon-compute \
+#     kubeblocks.io/reconcile="$(date -u +%s)" --overwrite
+#
+# 🪤 `helm upgrade neon` (kb-system) REVERTS both. Order matters afterwards:
+#   1. kubectl apply --server-side --force-conflicts -f k8s/databases/neon-compute-version-patch.yaml
+#   2. only then put pg_stat_statements back into the template's preload.
+# A compute started on the 1.0.0 image with pg_stat_statements in the preload
+# list does not start (the library is not in that image).
+#
+# TenantFlow's per-tenant compute pods carry the same tag and preload in
+# k8s-multi-tenant-platform backend/src/services/k8sService.js — keep in step.
+apiVersion: apps.kubeblocks.io/v1
+kind: ComponentVersion
+metadata:
+  name: neon-compute
+spec:
+  compatibilityRules:
+  - compDefs:
+    - ^neon-compute-
+    releases:
+    - pg14-1.0.0
+    - pg14-1.1.0
+  releases:
+  - name: pg14-1.0.0
+    serviceVersion: 1.0.0
+    images:
+      neon-compute: docker.io/maxjeffwell/neon-custom:pg14-1.0.0
+  - name: pg14-1.1.0
+    serviceVersion: 1.1.0
+    images:
+      neon-compute: docker.io/maxjeffwell/neon-custom:pg14-1.1.0
