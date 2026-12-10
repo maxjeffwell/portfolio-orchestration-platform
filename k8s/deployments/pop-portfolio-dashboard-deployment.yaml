@@ -32,7 +32,7 @@ spec:
         effect: PreferNoSchedule
       containers:
       - name: dashboard
-        image: maxjeffwell/portfolio-dashboard:20261210-070719-5131a6b
+        image: maxjeffwell/portfolio-dashboard:20261210-071045-f764f75
         imagePullPolicy: Always
         ports:
         - containerPort: 80
