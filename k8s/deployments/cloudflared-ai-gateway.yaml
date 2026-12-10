@@ -2,6 +2,9 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: cloudflared-ai-gateway
+  annotations:
+    # Stakater Reloader (2026-12-10): roll on Secret changes (External Secrets/Doppler)
+    secret.reloader.stakater.com/auto: "true"
   namespace: default
 spec:
   # 2 connectors on different nodes: this tunnel is the ONLY public path for
