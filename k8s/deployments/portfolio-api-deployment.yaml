@@ -65,6 +65,24 @@ spec:
           value: "5000"
         - name: NODE_ENV
           value: "production"
+        # 2026-12-10: continuous profiling (CPU + heap, JS function names) with the
+        # Pyroscope Node.js SDK, preloaded before the app (api/src/profiling.cjs; it is a
+        # no-op without PYROSCOPE_SERVER_ADDRESS). Sent to Alloy's pyroscope.receive_http
+        # (same path as bookmarked-server); egress allowed by the
+        # allow-portfolio-api-pyroscope NetworkPolicy in devops-portfolio-manager.
+        # Grafana: Pyroscope, service_name="portfolio-api".
+        - name: NODE_OPTIONS
+          value: "--require ./src/profiling.cjs"
+        - name: PYROSCOPE_SERVER_ADDRESS
+          value: "http://prometheus-alloy-receivers.monitoring.svc.cluster.local:9999"
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
         # 2026-10-06: internet-facing dashboard -> no cluster mutations (see api/src/middleware/readOnly.js)
         - name: READ_ONLY
           value: "true"

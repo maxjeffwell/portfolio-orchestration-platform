@@ -10,8 +10,11 @@
 // but with JavaScript function names and heap (memory) profiles, which eBPF cannot give.
 
 const address = process.env.PYROSCOPE_SERVER_ADDRESS;
+// The image starts with `npm start`, and NODE_OPTIONS reaches npm's own Node process
+// too; profile only the app process, not the npm wrapper.
+const isNpmWrapper = /npm-cli\.js$|[\\/]npm$/.test(process.argv[1] || '');
 
-if (address) {
+if (address && !isNpmWrapper) {
   try {
     const Pyroscope = require('@pyroscope/nodejs');
     const tags = { env: process.env.NODE_ENV || 'development' };
