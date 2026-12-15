@@ -110,7 +110,7 @@ spec:
         # Cross-replica login-attempt counter (api/src/utils/rateLimitStore.js).
         # Unset REDIS_URL = per-pod in-memory counter (2 replicas = 2x budget).
         - name: REDIS_URL
-          value: redis://redis.default.svc.cluster.local:6379
+          value: redis://portfolio-api@redis.default.svc.cluster.local:6379
         - name: REDIS_PASSWORD
           valueFrom:
             secretKeyRef:
