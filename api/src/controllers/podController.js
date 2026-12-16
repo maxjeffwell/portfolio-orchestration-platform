@@ -25,15 +25,6 @@ class PodController {
     sendSuccess(res, pod);
   });
 
-  getPodLogs = asyncHandler(async (req, res) => {
-    const { name } = req.params;
-    const namespace = req.query.namespace || 'default';
-    const containerName = req.query.container || null;
-    const tailLines = parseInt(req.query.tail) || 100;
-    const logs = await podService.getPodLogs(name, namespace, containerName, tailLines);
-    sendSuccess(res, logs);
-  });
-
   deletePod = asyncHandler(async (req, res) => {
     const { name } = req.params;
     const namespace = req.query.namespace || 'default';

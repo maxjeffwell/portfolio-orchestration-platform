@@ -1,7 +1,7 @@
 import express from 'express';
 import podController from '../controllers/podController.js';
 import validate from '../middleware/validation/validationMiddleware.js';
-import { podName, podNamespace, podLogs } from '../middleware/validation/rules.js';
+import { podName, podNamespace } from '../middleware/validation/rules.js';
 
 const router = express.Router();
 
@@ -16,9 +16,6 @@ router.get('/all', podController.getAllPodsAllNamespaces.bind(podController));
 
 // Get a specific pod by name
 router.get('/:name', validate([...podName, ...podNamespace]), podController.getPodByName.bind(podController));
-
-// Get logs for a specific pod
-router.get('/:name/logs', validate(podLogs), podController.getPodLogs.bind(podController));
 
 // Restart a pod (deletes it, will be recreated if part of deployment/statefulset)
 router.post('/:name/restart', validate([...podName, ...podNamespace]), podController.restartPod.bind(podController));

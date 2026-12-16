@@ -21,7 +21,6 @@ import {
   ViewList as ViewListIcon,
   CloudUpload as DeployIcon,
   Assessment as AssessmentIcon,
-  Description as LogsIcon,
   BarChart as AnalyticsIcon,
   Psychology as AIChatIcon,
   Logout as LogoutIcon,
@@ -44,7 +43,6 @@ const navigationItems = [
   { text: 'Pods', icon: <ViewListIcon />, path: '/pods' },
   { text: 'Deployments', icon: <DeployIcon />, path: '/deployments' },
   { text: 'Metrics', icon: <AssessmentIcon />, path: '/metrics' },
-  { text: 'Logs', icon: <LogsIcon />, path: '/logs' },
   { text: 'Analytics', icon: <AnalyticsIcon />, path: '/analytics' },
   { text: 'AI Chat', icon: <AIChatIcon />, path: '/ai-chat' },
 ];

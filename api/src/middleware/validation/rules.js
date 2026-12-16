@@ -57,20 +57,6 @@ export const podNamespace = [
     .withMessage('Invalid namespace format')
 ];
 
-export const podLogs = [
-  ...podName,
-  ...podNamespace,
-  query('container')
-    .optional()
-    .trim()
-    .notEmpty()
-    .withMessage('Container name cannot be empty if provided'),
-  query('tail')
-    .optional()
-    .isInt({ min: 1, max: 10000 })
-    .withMessage('Tail must be an integer between 1 and 10000')
-];
-
 // Metrics validations
 export const metricsNamespace = [
   query('namespace')

@@ -15,18 +15,12 @@ import {
   CircularProgress,
   Alert,
   Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
   useMediaQuery,
   useTheme,
 } from '@mui/material';
 import {
   Refresh as RefreshIcon,
   Delete as DeleteIcon,
-  Visibility as ViewIcon,
 } from '@mui/icons-material';
 import podService from '../services/podService';
 import socketService from '../services/socketService';
@@ -37,9 +31,6 @@ export default function Pods() {
   const [pods, setPods] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedPod, setSelectedPod] = useState(null);
-  const [logs, setLogs] = useState('');
-  const [logsOpen, setLogsOpen] = useState(false);
 
   const fetchPods = async () => {
     try {
@@ -52,19 +43,6 @@ export default function Pods() {
       console.error('Error fetching pods:', err);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleViewLogs = async (pod) => {
-    try {
-      setSelectedPod(pod);
-      const logData = await podService.getPodLogs(pod.metadata?.name);
-      setLogs(logData.logs || 'No logs available');
-      setLogsOpen(true);
-    } catch (err) {
-      console.error('Error fetching logs:', err);
-      setLogs('Error loading logs: ' + err.message);
-      setLogsOpen(true);
     }
   };
 
@@ -183,14 +161,6 @@ export default function Pods() {
                   </Typography>
                 </Box>
                 <Box>
-                  <IconButton
-                    size="small"
-                    onClick={() => handleViewLogs(pod)}
-                    title="View Logs"
-                    sx={{ p: 0.75 }}
-                  >
-                    <ViewIcon fontSize="small" />
-                  </IconButton>
                   {!readOnly && (
                     <>
                       <IconButton
@@ -253,13 +223,6 @@ export default function Pods() {
                       {new Date(pod.metadata?.creationTimestamp).toLocaleDateString()}
                     </TableCell>
                     <TableCell align="right">
-                      <IconButton
-                        size="small"
-                        onClick={() => handleViewLogs(pod)}
-                        title="View Logs"
-                      >
-                        <ViewIcon />
-                      </IconButton>
                       {!readOnly && (
                         <>
                           <IconButton
@@ -288,45 +251,6 @@ export default function Pods() {
         </CardContent>
       </Card>
 
-      <Dialog
-        open={logsOpen}
-        onClose={() => setLogsOpen(false)}
-        maxWidth="md"
-        fullWidth
-        fullScreen={window.innerWidth < 600}
-        PaperProps={{
-          sx: {
-            m: { xs: 0, sm: 2 },
-            maxHeight: { xs: '100%', sm: 'calc(100% - 64px)' },
-          },
-        }}
-      >
-        <DialogTitle sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, py: { xs: 1.5, sm: 2 } }}>
-          <Typography noWrap sx={{ maxWidth: '100%' }}>
-            Logs - {selectedPod?.metadata?.name}
-          </Typography>
-        </DialogTitle>
-        <DialogContent sx={{ p: { xs: 1, sm: 2 } }}>
-          <TextField
-            multiline
-            fullWidth
-            value={logs}
-            variant="outlined"
-            InputProps={{
-              readOnly: true,
-              sx: {
-                fontFamily: 'monospace',
-                fontSize: { xs: '10px', sm: '12px' },
-              },
-            }}
-            minRows={15}
-            maxRows={20}
-          />
-        </DialogContent>
-        <DialogActions sx={{ p: { xs: 1, sm: 2 } }}>
-          <Button onClick={() => setLogsOpen(false)}>Close</Button>
-        </DialogActions>
-      </Dialog>
     </Box>
   );
 }

@@ -3,10 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
-import { PassThrough } from 'stream';
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import k8s from '@kubernetes/client-node';
 import logger from './utils/logger.js';
 import k8sClient from './config/kubernetes.js';
 import userService from './services/userService.js';
@@ -139,21 +137,6 @@ io.on('connection', (socket) => {
   socket.on('subscribe:notifications', () => {
     logger.info(`Client ${socket.id} subscribed to notification updates`);
     socket.join('notifications');
-  });
-
-  socket.on('subscribe:logs', (podName) => {
-    logger.info(`Client ${socket.id} subscribed to logs for pod: ${podName}`);
-    socket.data.logsPod = podName;
-    socket.join(`logs:${podName}`);
-  });
-
-  socket.on('unsubscribe:logs', () => {
-    const podName = socket.data.logsPod;
-    if (podName) {
-      logger.info(`Client ${socket.id} unsubscribed from logs for pod: ${podName}`);
-      socket.leave(`logs:${podName}`);
-      delete socket.data.logsPod;
-    }
   });
 
   socket.on('disconnect', () => {
@@ -376,138 +359,11 @@ function startPeriodicUpdates() {
     }
   }, 5000); // Update every 5 seconds
 
-  // Check log stream subscriptions every 5 seconds
-  setInterval(checkLogStreamSubscriptions, 5000);
-
-  logger.info('Started periodic WebSocket updates and log stream monitoring');
+  logger.info('Started periodic WebSocket updates');
 }
 
-// Log streaming management
-const logStreams = new Map(); // Map<podName, { stream, buffer, lastEmit }>
-const MAX_LOG_BUFFER_SIZE = 1000; // Maximum lines to buffer before dropping old ones
-
-async function startLogStream(podName) {
-  if (logStreams.has(podName)) {
-    logger.debug(`Log stream already exists for ${podName}`);
-    return; // Already streaming
-  }
-
-  try {
-    const kc = new k8s.KubeConfig();
-    kc.loadFromDefault();
-
-    const log = new k8s.Log(kc);
-    const logBuffer = [];
-    let lastEmit = Date.now();
-
-    const stream = new PassThrough();
-
-    stream.on('data', (chunk) => {
-      const lines = chunk.toString().split('\n').filter(line => line.trim());
-
-      // Prevent unbounded buffer growth - drop old lines if buffer is full
-      while (logBuffer.length + lines.length > MAX_LOG_BUFFER_SIZE) {
-        logBuffer.shift();
-      }
-
-      logBuffer.push(...lines);
-
-      // Throttle: emit at most every 500ms
-      const now = Date.now();
-      if (now - lastEmit >= 500 && logBuffer.length > 0) {
-        const linesToEmit = logBuffer.splice(0, logBuffer.length);
-        io.to(`logs:${podName}`).emit('logs:update', {
-          podName,
-          lines: linesToEmit,
-          timestamp: new Date().toISOString()
-        });
-        lastEmit = now;
-        logger.debug(`Emitted ${linesToEmit.length} log lines for pod ${podName}`);
-      }
-    });
-
-    stream.on('error', (error) => {
-      logger.error(`Log stream error for pod ${podName}:`, error.message);
-      stopLogStream(podName);
-    });
-
-    stream.on('end', () => {
-      logger.info(`Log stream ended for pod ${podName}`);
-      stopLogStream(podName);
-    });
-
-    // Start the log stream
-    log.log('default', podName, '', stream, {
-      follow: true,
-      tailLines: 100,
-      pretty: false,
-      timestamps: false
-    }).then(() => {
-      logger.info(`Log stream started successfully for pod ${podName}`);
-    }).catch((error) => {
-      logger.error(`Log stream failed for pod ${podName}:`, error.message);
-      stopLogStream(podName);
-    });
-
-    logStreams.set(podName, { stream, buffer: logBuffer, lastEmit });
-    logger.info(`Created log stream for pod ${podName}`);
-
-  } catch (error) {
-    logger.error(`Failed to start log stream for pod ${podName}:`, error.message);
-  }
-}
-
-function stopLogStream(podName) {
-  const streamData = logStreams.get(podName);
-  if (streamData) {
-    try {
-      // Remove all event listeners before destroying to prevent memory leaks
-      streamData.stream.removeAllListeners();
-      streamData.stream.destroy();
-
-      // Clear the buffer reference to allow garbage collection
-      if (streamData.buffer) {
-        streamData.buffer.length = 0;
-      }
-    } catch (error) {
-      logger.debug(`Error destroying log stream for ${podName}:`, error.message);
-    }
-    logStreams.delete(podName);
-    logger.info(`Stopped log stream for pod ${podName}`);
-  }
-}
-
-// Monitor which pods need log streaming
-function checkLogStreamSubscriptions() {
-  const activeStreams = new Set(logStreams.keys());
-  const requiredStreams = new Set();
-
-  // Check all rooms that start with 'logs:'
-  io.sockets.adapter.rooms.forEach((sockets, roomName) => {
-    if (roomName.startsWith('logs:')) {
-      const podName = roomName.substring(5);
-      if (sockets.size > 0) {
-        requiredStreams.add(podName);
-        logger.debug(`Found ${sockets.size} client(s) in room logs:${podName}`);
-      }
-    }
-  });
-
-  // Start streams for pods that need them
-  requiredStreams.forEach(podName => {
-    if (!activeStreams.has(podName)) {
-      logger.info(`Starting log stream for ${podName} (${io.sockets.adapter.rooms.get(`logs:${podName}`)?.size || 0} subscribers)`);
-      startLogStream(podName);
-    }
-  });
-
-  // Stop streams that are no longer needed
-  activeStreams.forEach(podName => {
-    if (!requiredStreams.has(podName)) {
-      stopLogStream(podName);
-    }
-  });
-}
+// Pod log viewing/streaming removed 2026-12-16: the public read-only demo must not expose
+// any pod's logs (they can contain secrets). RBAC no longer grants pods/log either.
 
 // Initialize Kubernetes client and start server
 async function startServer() {

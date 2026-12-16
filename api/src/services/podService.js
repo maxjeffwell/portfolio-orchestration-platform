@@ -165,35 +165,6 @@ class PodService {
     }
   }
 
-  async getPodLogs(name, namespace = 'default', containerName = null, tailLines = 100) {
-    try {
-      const coreV1Api = k8sClient.getCoreV1Api();
-      const response = await coreV1Api.readNamespacedPodLog(
-        name,
-        namespace,
-        containerName,
-        false, // follow
-        undefined, // insecureSkipTLSVerifyBackend
-        undefined, // limitBytes
-        false, // pretty
-        false, // previous
-        undefined, // sinceSeconds
-        tailLines, // tailLines
-        false // timestamps
-      );
-
-      return {
-        logs: response.body,
-        pod: name,
-        namespace,
-        container: containerName,
-      };
-    } catch (error) {
-      logger.error(`Error getting logs for pod ${name}:`, error);
-      throw error;
-    }
-  }
-
   async deletePod(name, namespace = 'default') {
     try {
       const coreV1Api = k8sClient.getCoreV1Api();

@@ -17,9 +17,7 @@ rules:
 - apiGroups: [""]
   resources: ["pods", "services"]
   verbs: ["get", "list", "watch"]
-- apiGroups: [""]
-  resources: ["pods/log"]
-  verbs: ["get", "list"]
+# pods/log removed 2026-12-16: the public read-only demo must not read any pod's logs.
 - apiGroups: [""]
   resources: ["nodes"]
   verbs: ["get", "list", "watch"]
