@@ -47,7 +47,7 @@ spec:
                     values: [elitedesk, m720q, m920s]
       containers:
       - name: portfolio-api
-        image: maxjeffwell/portfolio-api:20261216-190036-07965a6
+        image: maxjeffwell/portfolio-api:20261218-031754-1b12385
         imagePullPolicy: Always
         ports:
         - containerPort: 5000
