@@ -1,3 +1,6 @@
+# 2026-12-18: the eleven nodeSelector pins to the retired control-plane VPS were removed.
+# Legacy values file: the monitoring stack is deployed from devops-portfolio-manager
+# (helm-charts/monitoring), not from here.
 # Monitoring stack values
 # Umbrella chart: kube-prometheus-stack + Loki + Mimir + MinIO + Alloy
 #
@@ -17,8 +20,6 @@ kube-prometheus-stack:
       priorityClassName: monitoring
       retention: 15d
       replicas: 1
-      nodeSelector:
-        kubernetes.io/hostname: vmi2951245
       resources:
         requests:
           cpu: 200m
@@ -180,9 +181,7 @@ kube-prometheus-stack:
     enabled: true
   kubeStateMetrics:
     enabled: true
-  kube-state-metrics:
-    nodeSelector:
-      kubernetes.io/hostname: vmi2951245
+  kube-state-metrics: {}
 
 # ─── Traefik ingress (custom template) ──────────────────────────────────────
 
@@ -225,8 +224,6 @@ minio:
   mode: standalone
   replicas: 1
   existingSecret: minio-credentials
-  nodeSelector:
-    kubernetes.io/hostname: vmi2951245
   persistence:
     enabled: true
     size: 20Gi
@@ -266,8 +263,6 @@ loki:
   singleBinary:
     replicas: 1
     priorityClassName: monitoring
-    nodeSelector:
-      kubernetes.io/hostname: vmi2951245
     persistence:
       size: 5Gi
       storageClass: local-path
@@ -449,8 +444,6 @@ mimir-distributed:
   distributor:
     replicas: 1
     priorityClassName: monitoring
-    nodeSelector:
-      kubernetes.io/hostname: vmi2951245
     resources:
       requests:
         cpu: 100m
@@ -461,8 +454,6 @@ mimir-distributed:
   ingester:
     replicas: 1
     priorityClassName: monitoring
-    nodeSelector:
-      kubernetes.io/hostname: vmi2951245
     persistentVolume:
       size: 10Gi
       storageClass: local-path
@@ -478,8 +469,6 @@ mimir-distributed:
   querier:
     replicas: 1
     priorityClassName: monitoring
-    nodeSelector:
-      kubernetes.io/hostname: vmi2951245
     resources:
       requests:
         cpu: 50m
@@ -490,8 +479,6 @@ mimir-distributed:
   query_frontend:
     replicas: 1
     priorityClassName: monitoring
-    nodeSelector:
-      kubernetes.io/hostname: vmi2951245
     resources:
       requests:
         cpu: 50m
@@ -504,8 +491,6 @@ mimir-distributed:
   compactor:
     replicas: 1
     priorityClassName: monitoring
-    nodeSelector:
-      kubernetes.io/hostname: vmi2951245
     persistentVolume:
       size: 10Gi
       storageClass: local-path
@@ -519,8 +504,6 @@ mimir-distributed:
   store_gateway:
     replicas: 1
     priorityClassName: monitoring
-    nodeSelector:
-      kubernetes.io/hostname: vmi2951245
     persistentVolume:
       size: 10Gi
       storageClass: local-path
@@ -542,8 +525,6 @@ mimir-distributed:
   kafka:
     replicas: 1
     priorityClassName: monitoring
-    nodeSelector:
-      kubernetes.io/hostname: vmi2951245
     resources:
       requests:
         cpu: 200m

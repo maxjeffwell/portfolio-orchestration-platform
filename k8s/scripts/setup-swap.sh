@@ -4,9 +4,7 @@
 #
 # K3s sets --fail-swap-on=false by default, so no kubelet config changes needed.
 #
-# Recommended swap sizes:
-#   vmi2951245 (48GB RAM, control-plane): 4GB
-#   vmi3115606 (12GB RAM, worker):        4GB
+# Recommended swap size: 4GB (what the 48GB and 12GB VPS nodes of the time used).
 #
 # Usage: sudo bash setup-swap.sh [SIZE_IN_GB]
 

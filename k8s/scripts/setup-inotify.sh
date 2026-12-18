@@ -8,8 +8,8 @@
 #
 # Source-of-truth: configs/inotify/99-inotify-k8s.conf
 #
-# Hostname-aware: same install on all 4 K3s nodes (vmi2951245, vmi3115606,
-# debian-marmoset, marmoset). Limits are uniform across nodes.
+# Hostname-aware: same install on the K3s nodes listed in main(): debian-marmoset and
+# marmoset (the two VPS nodes it also covered are retired). Limits are uniform across nodes.
 #
 # Idempotent: cmp -s skips if installed file already matches repo content.
 #
@@ -69,7 +69,7 @@ check_legacy_file() {
 # because it always loses to /etc/sysctl.d/99-inotify-k8s.conf.
 #
 # This catches:
-#   - /etc/sysctl.conf with stale inotify lines (the vmi2951245 2026-05-25 case)
+#   - /etc/sysctl.conf with stale inotify lines (seen on the control-plane VPS of the time, 2026-05-25)
 #   - misnamed siblings like 99-bbr.conf that secretly hold inotify lines
 #   - any /etc/sysctl.d file lexically after 99-inotify-k8s.conf (e.g. 99-k3s.conf)
 check_no_other_inotify_configs() {
@@ -146,7 +146,7 @@ main() {
     echo ""
 
     case "$HOSTNAME" in
-        vmi2951245|vmi3115606|debian-marmoset|marmoset)
+        debian-marmoset|marmoset)
             check_legacy_file
             check_no_other_inotify_configs
             install_sysctl
@@ -154,7 +154,7 @@ main() {
             ;;
         *)
             echo "INFO: $HOSTNAME is not a configured K3s node for this tuning." >&2
-            echo "Known nodes: vmi2951245, vmi3115606, debian-marmoset, marmoset." >&2
+            echo "Known nodes: debian-marmoset, marmoset." >&2
             exit 0
             ;;
     esac

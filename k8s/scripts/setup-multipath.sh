@@ -3,7 +3,7 @@
 # Run as root on each node.
 #
 # Hostname-aware:
-#   - vmi2951245 + vmi3115606 (VPSes): writes find_multipaths=smart config
+#   - VPS nodes (none configured since the two original VPSes were retired): find_multipaths=smart config
 #   - debian-marmoset             : writes full config with ASUSTOR + Synology mpaths,
 #                                   iSCSI digest defaults, and custom multipath ifaces
 #
@@ -127,9 +127,8 @@ main() {
     echo ""
 
     case "$HOSTNAME" in
-        vmi2951245|vmi3115606)
-            install_multipath_vps
-            ;;
+        # 2026-12-18: the two VPS hosts this branch named are retired. To set up a new VPS
+        # storage node, add its hostname here:  <hostname>) install_multipath_vps ;;
         debian-marmoset)
             install_multipath_debian_marmoset
             install_iscsi_digest_defaults
@@ -138,7 +137,7 @@ main() {
             ;;
         *)
             echo "ERROR: hostname '$HOSTNAME' is not configured." >&2
-            echo "Known hosts: vmi2951245, vmi3115606, debian-marmoset" >&2
+            echo "Known hosts: debian-marmoset" >&2
             echo "Edit the case statement in this script to add a new host." >&2
             exit 1
             ;;
