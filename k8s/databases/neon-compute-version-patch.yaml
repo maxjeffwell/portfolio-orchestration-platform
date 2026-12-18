@@ -15,6 +15,19 @@
 # holds role password hashes): ConfigMap kb-system/neon-config-template, keys
 # spec.json and spec.prep.DOCKER.json, setting shared_preload_libraries is
 #   "neon,pg_stat_statements"      (chart default: "neon")
+# Third live change in the same template, same two keys (2026-12-18):
+#   shared_buffers             "128MB"  (chart default: "1MB")
+#   neon.max_file_cache_size   "256MB"  (new entry, vartype string)
+#   neon.file_cache_size_limit "256MB"  (new entry, vartype string)
+# Why: with 1MB of buffers and the local file cache off, every new connection
+# re-read its catalog pages from the pageserver. PMM opens ~2 connections/s
+# per compute, which made ~110 page fetches/s (~0.9 MB/s) per compute,
+# pageserver (m920s) -> compute (elitedesk), around the clock.
+# Pre-change copy of the template: ~/backups/neon-config-template-20261218/
+#
+# All template settings above are held in neon-config-template-patch.py
+# (edits only, no hashes). After a helm upgrade, step 2 below is:
+#   k8s/databases/neon-config-template-patch.py          (--check lists drift)
 # KubeBlocks does not watch that template. After editing it, render it into a
 # cluster and restart that compute (the pod is recreated) with:
 #   kubectl annotate component -n <ns> <cluster>-neon-compute \
