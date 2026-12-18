@@ -12,7 +12,6 @@ import Pods from './pages/Pods';
 import Deployments from './pages/Deployments';
 import Metrics from './pages/Metrics';
 import Analytics from './pages/Analytics';
-import AIChat from './pages/AIChat';
 
 function App() {
   return (
@@ -33,7 +32,6 @@ function App() {
                       <Route path="/deployments" element={<Deployments />} />
                       <Route path="/metrics" element={<Metrics />} />
                       <Route path="/analytics" element={<Analytics />} />
-                      <Route path="/ai-chat" element={<AIChat />} />
                     </Routes>
                   </Layout>
                 </ProtectedRoute>

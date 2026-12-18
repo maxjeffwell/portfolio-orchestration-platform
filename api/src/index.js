@@ -13,7 +13,6 @@ import deploymentRoutes from './routes/deploymentRoutes.js';
 import metricsRoutes from './routes/metricsRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import prometheusRoutes from './routes/prometheusRoutes.js';
-import aiRoutes from './routes/aiRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import webhookRoutes from './routes/webhookRoutes.js';
 import gotifyService from './services/gotifyService.js';
@@ -91,7 +90,6 @@ app.use('/api/metrics', authMiddleware, metricsRoutes);
 app.use('/api/prometheus', authMiddleware, prometheusRoutes);
 
 // AI routes (protected - requires authentication)
-app.use('/api/ai', authMiddleware, aiRoutes);
 
 // Notification routes (protected - requires authentication)
 app.use('/api/notifications', authMiddleware, readOnlyGuard, notificationRoutes);

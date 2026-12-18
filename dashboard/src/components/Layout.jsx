@@ -22,7 +22,6 @@ import {
   CloudUpload as DeployIcon,
   Assessment as AssessmentIcon,
   BarChart as AnalyticsIcon,
-  Psychology as AIChatIcon,
   Logout as LogoutIcon,
   AccountTree as ArgoIcon,
   Hub as PodrickIcon,
@@ -44,7 +43,6 @@ const navigationItems = [
   { text: 'Deployments', icon: <DeployIcon />, path: '/deployments' },
   { text: 'Metrics', icon: <AssessmentIcon />, path: '/metrics' },
   { text: 'Analytics', icon: <AnalyticsIcon />, path: '/analytics' },
-  { text: 'AI Chat', icon: <AIChatIcon />, path: '/ai-chat' },
 ];
 
 const applicationItems = [
