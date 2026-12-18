@@ -154,7 +154,7 @@ The admin key for write operations is:
 5. **Test Algolia Index Directly**
    ```bash
    curl -X POST \
-     -H "X-Algolia-API-Key: 99bc143df6b1747e1184e42c9c8fb925" \
+     -H "X-Algolia-API-Key: <SEARCH_API_KEY>" \
      -H "X-Algolia-Application-Id: 8DX5VDLLK6" \
      --data '{"params":"query=test"}' \
      "https://8DX5VDLLK6-dsn.algolia.net/1/indexes/bookmarks/query"
