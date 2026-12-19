@@ -42,22 +42,27 @@ test('wiring matches the connection settings read from the cluster', () => {
   const uses = (app) => DATABASE_APPS.find((a) => a.id === app).databases;
   assert.deepEqual(uses('pop-portfolio'), ['pg-ha', 'redis-ha']);
   // Every Postgres application is on the Patroni cluster since 2026-12-01.
-  assert.deepEqual(uses('immich'), ['pg-ha', 'immich-redis']);
   assert.deepEqual(uses('bookmarked'), ['pg-ha', 'redis-ha']);
   assert.deepEqual(uses('code-talk'), ['pg-ha', 'redis-ha']);
   assert.deepEqual(uses('firebook'), ['firestore', 'redis-ha']);
   assert.deepEqual(uses('podrick'), ['prometheus']);
-  for (const app of ['lunary', 'vaultwarden']) assert.deepEqual(uses(app), ['pg-ha']);
+  for (const app of ['lunary', 'scanopy']) assert.deepEqual(uses(app), ['pg-ha']);
 });
 
-test('Velero covers database volumes, except MongoDB (dumped instead) and the cache', () => {
+test('personal household services are not named on the public page', () => {
+  const published = JSON.stringify([DATABASES.map((d) => [d.id, d.displayName]), DATABASE_APPS]).toLowerCase();
+  for (const name of ['immich', 'vaultwarden', 'netbox', 'paperless', 'jellyfin', 'jellystat']) {
+    assert.ok(!published.includes(name), name);
+  }
+});
+
+test('Velero covers database volumes, except MongoDB (dumped instead)', () => {
   const targets = (id) => DATABASES.find((d) => d.id === id).backups.map((b) => b.name);
   assert.ok(targets('redis-ha').includes('Velero daily volume copy'));
   assert.ok(targets('qdrant-ha').includes('Velero weekly off-site copy'));
   // HA Postgres runs outside Kubernetes, so Velero never sees it.
   assert.ok(!targets('pg-ha').some((n) => n.startsWith('Velero')));
   assert.ok(!targets('mongo-intervalai').some((n) => n.startsWith('Velero')));
-  assert.deepEqual(targets('immich-redis'), []);
 });
 
 test('no CloudNativePG database is left, and Patroni is the only Postgres manager but Neon', () => {
@@ -124,7 +129,7 @@ test('sentinel quorum: counted per sentinel, short of full is degraded, unknown 
 
   // Only databases guarded by sentinels carry the field.
   assert.equal(db(buildDatabaseTopology([], {}), 'pg-ha').quorum, null);
-  assert.equal(db(buildDatabaseTopology([], {}), 'immich-redis').quorum, null);
+  assert.equal(db(buildDatabaseTopology([], {}), 'qdrant-ha').quorum, null);
 });
 
 test('completed job pods and pods of other clusters are not counted as instances', () => {
@@ -133,7 +138,7 @@ test('completed job pods and pods of other clusters are not counted as instances
     { ...redisPods()[0], name: 'redis-ha-redis-init', phase: 'Succeeded' },
     pod('qdrant-ha-qdrant-0', 'qdrant', { 'app.kubernetes.io/instance': 'qdrant-ha' }, 'm920s'),
     // Same labels, another namespace.
-    pod('redis-ha-redis-0', 'immich', { ...REDIS, 'kubeblocks.io/role': 'primary' }, 'm920s'),
+    pod('redis-ha-redis-0', 'other-namespace', { ...REDIS, 'kubeblocks.io/role': 'primary' }, 'm920s'),
   ];
   assert.equal(db(buildDatabaseTopology(pods, {}), 'redis-ha').instances.length, 5);
 });

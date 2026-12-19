@@ -167,16 +167,6 @@ const CATALOG = [
     backups: [VELERO_DAILY, VELERO_OFFSITE],
   },
   {
-    id: 'immich-redis',
-    displayName: 'Immich cache',
-    engine: 'REDIS',
-    manager: 'Valkey · cache only',
-    expectedInstances: 1,
-    pods: { namespace: 'immich', labels: { app: 'immich', component: 'redis' }, roleLabel: null },
-    storage: 'NONE',
-    backups: [],
-  },
-  {
     id: 'qdrant-ha',
     displayName: 'Qdrant',
     engine: 'QDRANT',
@@ -247,20 +237,20 @@ export const DATABASES = CATALOG.map(withR2Mirror);
 
 // Which application talks to which data store, read from each workload's
 // connection settings (host and database name only).
+//
+// NOT PUBLISHED, by the owner's decision (2026-12-18): the household's personal
+// services (photo library, password manager, media server and its statistics,
+// document archive, network inventory). They use HA Postgres too and are
+// counted in its database total, but are not named on a public page. Do not
+// add them here; the test enforces it.
 export const DATABASE_APPS = [
   { id: 'bookmarked', displayName: 'Bookmarked', databases: ['pg-ha', 'redis-ha'] },
   { id: 'code-talk', displayName: 'Code Talk', databases: ['pg-ha', 'redis-ha'] },
-  { id: 'immich', displayName: 'Immich', databases: ['pg-ha', 'immich-redis'] },
   { id: 'pop-portfolio', displayName: 'Pop!_Portfolio', databases: ['pg-ha', 'redis-ha'] },
   { id: 'vertex-platform', displayName: 'Vertex Platform', databases: ['pg-ha', 'redis-ha', 'influxdb', 'kafka'] },
   { id: 'lunary', displayName: 'Lunary', databases: ['pg-ha'] },
   { id: 'litellm', displayName: 'LiteLLM', databases: ['pg-ha', 'redis-ha'] },
-  { id: 'vaultwarden', displayName: 'Vaultwarden', databases: ['pg-ha'] },
-  { id: 'netbox', displayName: 'NetBox', databases: ['pg-ha', 'redis-ha'] },
   { id: 'scanopy', displayName: 'Scanopy', databases: ['pg-ha'] },
-  { id: 'paperless', displayName: 'Paperless', databases: ['pg-ha'] },
-  { id: 'jellyfin', displayName: 'Jellyfin', databases: ['pg-ha'] },
-  { id: 'jellystat', displayName: 'Jellystat', databases: ['pg-ha'] },
   { id: 'grafana', displayName: 'Grafana', databases: ['pg-ha', 'influxdb', 'prometheus'] },
   { id: 'crowdsec', displayName: 'CrowdSec', databases: ['pg-ha'] },
   { id: 'tenantflow', displayName: 'TenantFlow', databases: ['neon-tenantflow', 'prometheus'] },
