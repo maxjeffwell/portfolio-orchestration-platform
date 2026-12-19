@@ -11,6 +11,8 @@
 //   up               { job, instance } of the scrape target that decides
 //                    whether the node is reachable
 //   garageInstance   `instance` label under job="garage" for Garage members
+//   garageGateway    the member serves the S3 API but stores no data, so it
+//                    takes no part in replication (no replication links)
 //
 // A service may name a `signal` whose live state replaces the default
 // "healthy while the machine is up": `headscale` (the tailnet coordination
@@ -22,7 +24,7 @@
 // `instance` is a router's scrape instance, or a machine's hostname.
 //
 // The house has a SECOND NETWORK with its own router, deliberately separate
-// from the homelab: no cluster traffic uses it. Five
+// from the homelab: no cluster traffic uses it. Six
 // machines have one extra interface on it, as a management and backup path.
 // Its devices and links are published like the rest (by role, never by make
 // or address); links carry the type SECOND_NETWORK so the page can show the
@@ -70,12 +72,15 @@ export const NODE_DEFINITIONS = [
     zone: 'HOME_NETWORK',
     metricsInstance: 'elitedesk',
     up: { job: UNIX, instance: 'elitedesk' },
+    // Gateway only since 2026-12-18: its data was moved to the other members
+    // (Garage shared this server's system disk). It still answers S3 requests.
     garageInstance: 'elitedesk',
+    garageGateway: true,
     services: [
       { name: 'K3s Server', port: 6443 },
       { name: 'CrowdSec LAPI', port: 8080 },
       { name: 'Mayastor', port: null },
-      { name: 'Garage S3', port: 3900 },
+      { name: 'Garage S3 Gateway', port: 3900 },
     ],
   },
   {
@@ -272,7 +277,10 @@ export const NODE_DEFINITIONS = [
     type: 'SWITCH',
     zone: 'HOME_NETWORK',
     metricsInstance: null,
-    inferFromPorts: [{ instance: 'marmoset', device: 'enx8cae4cb97d51' }],
+    inferFromPorts: [
+      { instance: 'marmoset', device: 'enx8cae4cb97d51' },
+      { instance: 'm720q', device: 'eno1' },
+    ],
     services: [{ name: 'Built Into a MoCA Adapter', port: null }],
   },
   {
@@ -395,7 +403,8 @@ const CONTROL_PLANE = ['cp-1', 'cp-2', 'cp-3'];
 // The servers also host the pools; the GPU workers are clients only.
 const MAYASTOR_CLIENTS = [...CONTROL_PLANE, 'gpu-1', 'gpu-2'];
 const NAS = ['asustor', 'synology'];
-const GARAGE_MEMBERS = NODE_DEFINITIONS.filter((n) => n.garageInstance).map((n) => n.id);
+// Members that store data. A gateway-only member replicates nothing.
+const GARAGE_MEMBERS = NODE_DEFINITIONS.filter((n) => n.garageInstance && !n.garageGateway).map((n) => n.id);
 
 
 export const LINK_DEFINITIONS = [
@@ -422,7 +431,7 @@ export const LINK_DEFINITIONS = [
   // server's own disks.
   ...CONTROL_PLANE.map((cp) => ({ source: cp, target: LVM_NODE.id, type: 'LOCAL_VOLUME' })),
 
-  // Garage is a full mesh of seven members. Drawing all 21 pairs is
+  // Garage's six storage members form a full mesh. Drawing all 15 pairs is
   // unreadable, so each member is drawn to the two NAS members only.
   ...GARAGE_MEMBERS.filter((id) => !NAS.includes(id)).flatMap((id) =>
     NAS.map((nas) => ({ source: id, target: nas, type: 'GARAGE_REPLICATION' })),
@@ -468,10 +477,9 @@ export const LINK_DEFINITIONS = [
     ['switch-c', 'primary-router'],
   ].map(([source, target, via]) => ({ source, target, type: 'ETHERNET', ...(via && { via }) })),
 
-  // Control Plane 3 has a third NIC (1 GbE) cabled to a LAN port on the mesh
-  // node; its two 2.5 GbE NICs go to Access Switch 4. The mesh node itself is
-  // not cabled to that switch.
-  { source: 'cp-3', target: 'mesh-node', type: 'ETHERNET', speedBps: 1e9 },
+  // Control Plane 3's two 2.5 GbE NICs go to Access Switch 4. Its third NIC
+  // (1 GbE) was cabled to the mesh node until 2026-12-18 and is now its leg on
+  // the second network (below). The mesh node is not cabled to that switch.
 
   // Both access segments reach the primary router over the MoCA coax. Each
   // coax run ends in a MoCA adapter that plugs into the router by Ethernet;
@@ -496,8 +504,8 @@ export const LINK_DEFINITIONS = [
   //   Second Network Router -> Access Switch 5 (at the router)
   //   Access Switch 5    Access Point; MoCA coax to the two rooms below
   //   Access Switch 6    Control Plane 1, GPU Worker 1 and 2, ASUSTOR
-  //   Access Switch 7    GPU Workstation (the switch is built into the MoCA
-  //                      adapter in that room)
+  //   Access Switch 7    GPU Workstation, Control Plane 3 (the switch is built
+  //                      into the MoCA adapter in that room)
   //
   // No machine is cabled to the second router itself. As on the homelab side
   // the MoCA adapters are not drawn: the coax hop runs switch to switch.
@@ -514,6 +522,7 @@ export const LINK_DEFINITIONS = [
     ['gpu-2', 'switch-s2', { port: { instance: 'neonmarmoset', device: 'enx00e04c6707fd' } }],
     ['asustor', 'switch-s2'],
     ['gpu-workstation', 'switch-s3', { port: { instance: 'marmoset', device: 'enx8cae4cb97d51' } }],
+    ['cp-3', 'switch-s3', { port: { instance: 'm720q', device: 'eno1' } }],
   ].map(([source, target, extra]) => ({ source, target, type: 'SECOND_NETWORK', ...extra })),
 
   // Off-site backups leave from the three servers: Velero and the Garage dump

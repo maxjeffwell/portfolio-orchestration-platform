@@ -103,8 +103,16 @@ test('a reachable node with its Garage member down is degraded', () => {
   const node = byId(buildTopology(EMPTY_METRICS, up), 'cp-2');
 
   assert.equal(node.health, 'DEGRADED');
-  assert.equal(node.services.find((s) => s.name === 'Garage S3').status, 'OFFLINE');
+  assert.equal(node.services.find((s) => s.name === 'Garage S3 Gateway').status, 'OFFLINE');
   assert.equal(node.services.find((s) => s.name === 'K3s Server').status, 'HEALTHY');
+});
+
+test('a gateway-only Garage member draws no replication links', () => {
+  const { links } = buildTopology(EMPTY_METRICS, allUp());
+  const replication = links.filter((l) => l.type === 'GARAGE_REPLICATION');
+  assert.ok(!replication.some((l) => l.source === 'cp-2' || l.target === 'cp-2'));
+  // Four storage members drawn to both NAS units, plus the NAS pair.
+  assert.equal(replication.length, 9);
 });
 
 test('when Mimir returns nothing, nodes are degraded rather than offline', () => {
@@ -282,11 +290,8 @@ test('wired LAN: machines link to their switch, segments reach the router over M
   const wired = (source) =>
     links.filter((l) => l.type === 'ETHERNET' && l.source === source).map((l) => l.target).sort();
 
-  assert.deepEqual(wired('cp-3'), ['mesh-node', 'switch-a']);
-  assert.equal(
-    links.find((l) => l.source === 'cp-3' && l.target === 'mesh-node').bandwidthBps,
-    1e9,
-  );
+  // Its 1 GbE port left the mesh node for the second network on 2026-12-18.
+  assert.deepEqual(wired('cp-3'), ['switch-a']);
   assert.deepEqual(wired('gpu-workstation'), ['switch-a']);
   assert.deepEqual(wired('cp-1'), ['switch-b1']);
   assert.deepEqual(wired('asustor'), ['switch-b1', 'switch-b2']);
@@ -362,6 +367,7 @@ const SECOND_PORTS = {
   'debian-marmoset|enx3c8cf861771b': { carrier: true, speedBps: 2.5e9 },
   'neonmarmoset|enx00e04c6707fd': { carrier: true, speedBps: 2.5e9 },
   'marmoset|enx8cae4cb97d51': { carrier: true, speedBps: 2.5e9 },
+  'm720q|eno1': { carrier: true, speedBps: 1e9 },
 };
 const second = (links) => links.filter((l) => l.type === 'SECOND_NETWORK');
 const pair = (l) => [l.source, l.target].sort().join(' <-> ');
@@ -383,6 +389,7 @@ test('second network: every machine reaches the second router through an access 
     'access-point <-> switch-s1',
     'asustor <-> switch-s2',
     'cp-1 <-> switch-s2',
+    'cp-3 <-> switch-s3',
     'gpu-1 <-> switch-s2',
     'gpu-2 <-> switch-s2',
     'gpu-workstation <-> switch-s3',
@@ -402,8 +409,8 @@ test('second network: every machine reaches the second router through an access 
   const via = (a, b) => second(links).find((l) => pair(l) === `${a} <-> ${b}`).metadata?.via;
   assert.equal(via('switch-s1', 'switch-s2'), 'MoCA coax');
   assert.equal(via('switch-s1', 'switch-s3'), 'MoCA coax');
-  // Control Plane 2 and 3 and the Synology have no leg on the second network.
-  for (const id of ['cp-2', 'cp-3', 'synology']) {
+  // Control Plane 2 and the Synology have no leg on the second network.
+  for (const id of ['cp-2', 'synology']) {
     assert.ok(!second(links).some((l) => l.source === id || l.target === id), id);
   }
 });
@@ -445,7 +452,12 @@ test('second network: a switch is judged by the ports cabled to it, not by wheth
   );
   // No port data at all is unknown, not down.
   assert.equal(health({}), 'DEGRADED');
-  assert.equal(health({ ...SECOND_PORTS, 'marmoset|enx8cae4cb97d51': down }, 'switch-s3'), 'OFFLINE');
+  // One port still up keeps the switch up; it is down when both are.
+  assert.equal(health({ ...SECOND_PORTS, 'marmoset|enx8cae4cb97d51': down }, 'switch-s3'), 'HEALTHY');
+  assert.equal(
+    health({ ...SECOND_PORTS, 'marmoset|enx8cae4cb97d51': down, 'm720q|eno1': down }, 'switch-s3'),
+    'OFFLINE',
+  );
 });
 
 test('second network: the access point and its switch follow the probe, the router follows its own exporter', () => {

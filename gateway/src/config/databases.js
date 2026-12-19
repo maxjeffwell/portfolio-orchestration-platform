@@ -97,7 +97,7 @@ const CATALOG = [
     id: 'pg-ha',
     displayName: 'HA Postgres',
     engine: 'POSTGRES',
-    manager: 'Patroni · 10 databases',
+    manager: 'Patroni · 15 databases',
     expectedInstances: 3,
     patroni: { scope: 'pg-ha' },
     storage: 'HOST_DISK',
@@ -257,6 +257,10 @@ export const DATABASE_APPS = [
   { id: 'litellm', displayName: 'LiteLLM', databases: ['pg-ha', 'redis-ha'] },
   { id: 'vaultwarden', displayName: 'Vaultwarden', databases: ['pg-ha'] },
   { id: 'netbox', displayName: 'NetBox', databases: ['pg-ha', 'redis-ha'] },
+  { id: 'scanopy', displayName: 'Scanopy', databases: ['pg-ha'] },
+  { id: 'paperless', displayName: 'Paperless', databases: ['pg-ha'] },
+  { id: 'jellyfin', displayName: 'Jellyfin', databases: ['pg-ha'] },
+  { id: 'jellystat', displayName: 'Jellystat', databases: ['pg-ha'] },
   { id: 'grafana', displayName: 'Grafana', databases: ['pg-ha', 'influxdb', 'prometheus'] },
   { id: 'crowdsec', displayName: 'CrowdSec', databases: ['pg-ha'] },
   { id: 'tenantflow', displayName: 'TenantFlow', databases: ['neon-tenantflow', 'prometheus'] },
@@ -272,7 +276,8 @@ export const DATABASE_APPS = [
   { id: 'firebook', displayName: 'Firebook', databases: ['firestore', 'redis-ha'] },
   // Podrick has no database of its own: it reads cluster metrics.
   { id: 'podrick', displayName: 'Podrick', databases: ['prometheus'] },
-  { id: 'shared-ai-gateway', displayName: 'Shared AI Gateway', databases: ['redis-ha', 'kafka'] },
+  // Its semantic cache is a database on HA Postgres.
+  { id: 'shared-ai-gateway', displayName: 'Shared AI Gateway', databases: ['pg-ha', 'redis-ha', 'kafka'] },
   { id: 'graphql-gateway', displayName: 'GraphQL Gateway', databases: ['kafka'] },
 ];
 

@@ -111,7 +111,7 @@ function portsHealth(portRefs, ports) {
 function serviceStatus(svc, def, health, up, mimirAnswered, headscale) {
   if (health === 'OFFLINE') return 'OFFLINE';
   if (svc.signal) return signalStatus(svc.signal, headscale);
-  if (svc.name === GARAGE_SERVICE && def.garageInstance && mimirAnswered) {
+  if (svc.name.startsWith(GARAGE_SERVICE) && def.garageInstance && mimirAnswered) {
     return up[`garage|${def.garageInstance}`] === true ? 'HEALTHY' : 'OFFLINE';
   }
   return mimirAnswered ? 'HEALTHY' : 'DEGRADED';
