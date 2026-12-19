@@ -132,7 +132,7 @@ export const LLM_NODES = [
     stage: 'LOCAL',
     displayName: 'Qwen2.5 1.5B chat',
     location: OVMS_LLM,
-    role: 'Qwen2.5 1.5B Instruct, served by OpenVINO Model Server (OVMS) on an Intel integrated GPU. The server is deployed as a KServe InferenceService: KServe downloads the model from the cluster’s object store, attaches the GPU and keeps the pod running. First choice for Pop!_Portfolio, IntervalAI, bookmark tags, tenants and outside callers. It runs as two copies, one on each GPU laptop, and requests are spread across them, so chat keeps working when one laptop is down. After fifteen minutes without a request a copy unloads its model to free memory, and the next request reloads it in about a second. Both GPUs are shared with other work (Channels DVR, Jellyfin and Tdarr transcoding), so a long transcode slows answers.',
+    role: 'Qwen2.5 1.5B Instruct, served by OpenVINO Model Server (OVMS) on an Intel integrated GPU. The server is deployed as a KServe InferenceService: KServe downloads the model from the cluster’s object store, attaches the GPU and keeps the pod running. First choice for Pop!_Portfolio, IntervalAI, bookmark tags, tenants and outside callers. It runs as two copies, one on each GPU laptop, and requests are spread across them, so chat keeps working when one laptop is down. After fifteen minutes without a request a copy unloads its model to free memory, and the next request reloads it in about a second. Both GPUs are shared with other work (recording and transcoding video), so a long transcode slows answers.',
     signal: { workloads: ['qwen-llm-predictor', 'qwen-llm-2-predictor'], pooled: true, model: 'qwen2.5-1.5b-instruct' },
   },
   {

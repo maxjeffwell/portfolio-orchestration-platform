@@ -134,6 +134,10 @@ test('the photo library is published by role, never by product name', () => {
   // from them may carry the product name to the page.
   const workloads = { 'immich-server': { ready: 1, desired: 1 }, 'immich-ml': { ready: 1, desired: 1 } };
   for (const signals of [{}, { workloads }]) {
-    assert.ok(!JSON.stringify(buildLlmTopology(signals)).toLowerCase().includes('immich'));
+    const published = JSON.stringify(buildLlmTopology(signals)).toLowerCase();
+    // The household's personal services and media apps are never named.
+    for (const name of ['immich', 'vaultwarden', 'netbox', 'paperless', 'jellyfin', 'jellystat', 'tdarr', 'channels dvr']) {
+      assert.ok(!published.includes(name), name);
+    }
   }
 });
