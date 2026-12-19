@@ -74,7 +74,7 @@ test('each app that searches by meaning has a box for where its vectors are kept
   const stores = (app) =>
     LLM_FLOWS.filter((f) => f.from === app && f.signal === 'STORE').map((f) => f.to);
   assert.deepEqual(stores('bookmarked'), ['pgvector']);
-  assert.deepEqual(stores('immich'), ['photo-vectors']);
+  assert.deepEqual(stores('photo-library'), ['photo-vectors']);
   assert.deepEqual(stores('intervalai'), ['qdrant']);
 
   // Photo vectors are in the same Patroni cluster as the bookmark vectors.
@@ -126,5 +126,14 @@ test('with no data at all, measured nodes are degraded rather than healthy', () 
     assert.equal(node(signals, 'gateway').stat, null);
     assert.equal(node(signals, 'qdrant').health, 'DEGRADED');
     assert.equal(node(signals, 'qwen-chat').stat, null);
+  }
+});
+
+test('the photo library is published by role, never by product name', () => {
+  // Workload names used for health stay inside the gateway; nothing built
+  // from them may carry the product name to the page.
+  const workloads = { 'immich-server': { ready: 1, desired: 1 }, 'immich-ml': { ready: 1, desired: 1 } };
+  for (const signals of [{}, { workloads }]) {
+    assert.ok(!JSON.stringify(buildLlmTopology(signals)).toLowerCase().includes('immich'));
   }
 });
