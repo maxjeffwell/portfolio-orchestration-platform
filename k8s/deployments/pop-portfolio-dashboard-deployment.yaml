@@ -21,6 +21,10 @@ spec:
         component: dashboard
         tier: frontend
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       priorityClassName: portfolio-app
       # Static frontend runs on the edge node next to Traefik
       nodeSelector:
@@ -32,6 +36,8 @@ spec:
         effect: PreferNoSchedule
       containers:
       - name: dashboard
+        securityContext:
+          allowPrivilegeEscalation: false
         image: maxjeffwell/portfolio-dashboard:20261218-031754-1b12385
         imagePullPolicy: Always
         ports:
