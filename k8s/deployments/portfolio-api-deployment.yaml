@@ -27,6 +27,9 @@ spec:
       labels:
         app: portfolio-api
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       priorityClassName: portfolio-app
       topologySpreadConstraints:
         - maxSkew: 1
@@ -47,6 +50,8 @@ spec:
                     values: [elitedesk, m720q, m920s]
       containers:
       - name: portfolio-api
+        securityContext:
+          allowPrivilegeEscalation: false
         image: maxjeffwell/portfolio-api:20261218-031754-1b12385
         imagePullPolicy: Always
         ports:
