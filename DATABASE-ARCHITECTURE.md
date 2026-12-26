@@ -14,7 +14,7 @@ Each application has its own dedicated database instance to ensure isolation, in
 - **Service Name**: `postgresql-bookmarked.default.svc.cluster.local:5432`
 - **Database**: `bookmarked`
 - **User**: `bookmarked_user`
-- **Password**: `bookmarked_postgres123`
+- **Password**: stored in the Kubernetes Secret named above (from Doppler); not written here
 - **Storage**: 2Gi PVC (`postgresql-bookmarked-pvc`)
 - **Used By**: Bookmarked application
 
@@ -22,7 +22,7 @@ Each application has its own dedicated database instance to ensure isolation, in
 - **Service Name**: `postgresql-codetalk.default.svc.cluster.local:5432`
 - **Database**: `codetalk`
 - **User**: `codetalk_user`
-- **Password**: `codetalk_postgres123`
+- **Password**: stored in the Kubernetes Secret named above (from Doppler); not written here
 - **Storage**: 2Gi PVC (`postgresql-codetalk-pvc`)
 - **Used By**: Code Talk application
 
@@ -30,7 +30,7 @@ Each application has its own dedicated database instance to ensure isolation, in
 
 #### Redis for Code Talk
 - **Service Name**: `redis.default.svc.cluster.local:6379`
-- **Password**: `redis123`
+- **Password**: stored in the Kubernetes Secret named above (from Doppler); not written here
 - **Storage**: 1Gi PVC (`redis-pvc`)
 - **Used By**: Code Talk application (caching/sessions)
 
@@ -40,7 +40,7 @@ Each application has its own dedicated database instance to ensure isolation, in
 - **Service Name**: `mongodb-educationelly.default.svc.cluster.local:27017`
 - **Database**: `educationelly`
 - **Root User**: `root`
-- **Root Password**: `educationelly_mongo123`
+- **Root Password**: stored in the Kubernetes Secret named above (from Doppler); not written here
 - **Storage**: 2Gi PVC (`mongodb-educationelly-pvc`)
 - **Used By**: EducationELLy application
 
@@ -48,7 +48,7 @@ Each application has its own dedicated database instance to ensure isolation, in
 - **Service Name**: `mongodb-educationelly-graphql.default.svc.cluster.local:27017`
 - **Database**: `educationelly_graphql`
 - **Root User**: `root`
-- **Root Password**: `educationgql_mongo123`
+- **Root Password**: stored in the Kubernetes Secret named above (from Doppler); not written here
 - **Storage**: 2Gi PVC (`mongodb-educationelly-graphql-pvc`)
 - **Used By**: EducationELLy GraphQL application
 
@@ -56,7 +56,7 @@ Each application has its own dedicated database instance to ensure isolation, in
 - **Service Name**: `mongodb-intervalai.default.svc.cluster.local:27017`
 - **Database**: `intervalai`
 - **Root User**: `root`
-- **Root Password**: `intervalai_mongo123`
+- **Root Password**: stored in the Kubernetes Secret named above (from Doppler); not written here
 - **Storage**: 2Gi PVC (`mongodb-intervalai-pvc`)
 - **Used By**: IntervalAI application
 
@@ -64,33 +64,33 @@ Each application has its own dedicated database instance to ensure isolation, in
 
 ### Bookmarked
 ```
-postgres://bookmarked_user:bookmarked_postgres123@postgresql-bookmarked.default.svc.cluster.local:5432/bookmarked
+postgres://bookmarked_user:<password>@postgresql-bookmarked.default.svc.cluster.local:5432/bookmarked
 ```
 
 ### Code Talk
 **PostgreSQL:**
 ```
-postgres://codetalk_user:codetalk_postgres123@postgresql-codetalk.default.svc.cluster.local:5432/codetalk
+postgres://codetalk_user:<password>@postgresql-codetalk.default.svc.cluster.local:5432/codetalk
 ```
 
 **Redis:**
 ```
-redis://:redis123@redis.default.svc.cluster.local:6379
+redis://:<password>@redis.default.svc.cluster.local:6379
 ```
 
 ### EducationELLy
 ```
-mongodb://root:educationelly_mongo123@mongodb-educationelly.default.svc.cluster.local:27017/educationelly?authSource=admin
+mongodb://root:<password>@mongodb-educationelly.default.svc.cluster.local:27017/educationelly?authSource=admin
 ```
 
 ### EducationELLy GraphQL
 ```
-mongodb://root:educationgql_mongo123@mongodb-educationelly-graphql.default.svc.cluster.local:27017/educationelly_graphql?authSource=admin
+mongodb://root:<password>@mongodb-educationelly-graphql.default.svc.cluster.local:27017/educationelly_graphql?authSource=admin
 ```
 
 ### IntervalAI
 ```
-mongodb://root:intervalai_mongo123@mongodb-intervalai.default.svc.cluster.local:27017/intervalai?authSource=admin
+mongodb://root:<password>@mongodb-intervalai.default.svc.cluster.local:27017/intervalai?authSource=admin
 ```
 
 ## Resource Allocation
@@ -167,7 +167,7 @@ kubectl exec -it mongodb-intervalai-0 -- mongodump --db=intervalai --out=/data/b
 
 ### Redis Backup
 ```bash
-kubectl exec -it redis-0 -- redis-cli --pass redis123 SAVE
+kubectl exec -it redis-0 -- redis-cli --pass <password> SAVE
 kubectl cp redis-0:/data/dump.rdb ./redis-backup.rdb
 ```
 

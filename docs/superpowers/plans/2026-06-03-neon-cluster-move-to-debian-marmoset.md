@@ -21,7 +21,7 @@
 | Target pool | `debian-marmoset-pool` Mayastor — **19.9 GiB free** (need 15 GiB) |
 | Target node | `debian-marmoset` — no taints, 16 CPU, ~14Gi mem |
 | S3 bug | `pageserver_start.sh` in `kb-system/neon-scripts-template` (key `pageserver_start.sh`) launches `pageserver` with **no** `-c "remote_storage=…"` flag → `# [remote_storage]` stays commented in `/opt/neondatabase-neon/.neon/pageserver.toml` → no offload |
-| S3 creds | `AWS_ACCESS_KEY_ID=GKcac2218863e046a6597262ae`, secret in pageserver env (ROTATE post-migration — leaked to transcripts) |
+| S3 creds | `AWS_ACCESS_KEY_ID=<garage-key-id>`, secret in pageserver env (rotate after the migration) |
 | Garage target | bucket `neon-storage`, endpoint `http://garage.monitoring.svc.cluster.local:3900`, region `garage`, prefix `pageserver/` |
 | NetworkPolicy | `allow-neon-to-garage` (selects `app.kubernetes.io/instance=neon-cluster`) — node-agnostic, survives the move |
 
@@ -264,8 +264,8 @@ NOTE on `replicas`: keep every component at `replicas: 1`. `neon-compute` MUST N
 Run (replaces inline creds — and remember these specific values must be ROTATED in Garage afterward):
 ```bash
 kubectl create secret generic neon-cluster-s3-creds -n default \
-  --from-literal=AWS_ACCESS_KEY_ID=GKcac2218863e046a6597262ae \
-  --from-literal=AWS_SECRET_ACCESS_KEY=b92b131272d6d8a1b61e9e5447dcc94b5824c50efddd79c3cb27dd4f3d86198c
+  --from-literal=AWS_ACCESS_KEY_ID=<garage-key-id> \
+  --from-literal=AWS_SECRET_ACCESS_KEY=<garage-secret-key>
 ```
 Expected: `secret/neon-cluster-s3-creds created`.
 
@@ -352,7 +352,7 @@ git commit -m "neon-cluster: move to debian-marmoset/Mayastor, fix S3 offload, b
 
 - [ ] **Step 2: Follow-ups (record, do not necessarily execute now)**
 
-  - **ROTATE** the Garage S3 key `GKcac2218863e046a6597262ae` (leaked to live CR + transcripts). Update the `neon-cluster-s3-creds` Secret after rotation.
+  - **ROTATE** the Garage S3 key `<garage-key-id>`. Update the `neon-cluster-s3-creds` Secret after rotation.
   - **Durable scripts-template fix:** the Task 2 patch to `neon-scripts-template` is a live edit that drifts from the Helm release `neon`. Mirror the `remote_storage` flag into the chart values / vendored chart so a Helm upgrade doesn't silently re-break offload.
   - **Optional HA:** if the PoC graduates, switch volumes to `mayastor-2` (repl:2) so a node loss doesn't lose the cache — requires 15 GiB free on `marmoset-pool` too.
 

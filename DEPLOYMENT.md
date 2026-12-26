@@ -137,7 +137,7 @@ kubectl apply -f k8s/deployments/firebook-deployment.yaml
 
 ### Redis
 - **Service:** `redis.default.svc.cluster.local:6379`
-- **Password:** `redis123`
+- **Password:** `<password>`
 
 ### MongoDB
 - **Service:** `mongodb.default.svc.cluster.local:27017`
@@ -306,6 +306,6 @@ kubectl cp mongodb-0:/data/backup ./backup
 ### Redis Backup
 
 ```bash
-kubectl exec -it redis-0 -- redis-cli --pass redis123 SAVE
+kubectl exec -it redis-0 -- redis-cli --pass <password> SAVE
 kubectl cp redis-0:/data/dump.rdb ./redis-backup.rdb
 ```
