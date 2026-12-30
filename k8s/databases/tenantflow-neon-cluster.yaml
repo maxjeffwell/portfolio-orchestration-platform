@@ -162,15 +162,16 @@ spec:
         memory: 128Mi
     schedulingPolicy:
       affinity:
+        # 2026-12-30: REQUIRED (was preferred), same as neon-cluster: the three
+        # safekeepers must never share a node, or one node failure stops WAL
+        # writes. A safekeeper that cannot be placed stays Pending; two keep quorum.
         podAntiAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-          - podAffinityTerm:
-              labelSelector:
-                matchLabels:
-                  app.kubernetes.io/instance: tenantflow-neon
-                  apps.kubeblocks.io/component-name: neon-safekeeper
-              topologyKey: kubernetes.io/hostname
-            weight: 100
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                app.kubernetes.io/instance: tenantflow-neon
+                apps.kubeblocks.io/component-name: neon-safekeeper
+            topologyKey: kubernetes.io/hostname
     serviceVersion: 1.0.0
     volumeClaimTemplates:
     - name: neon-safekeeper

@@ -62,8 +62,12 @@ spec:
   - name: neon-safekeeper
     componentDef: neon-safekeeper-1.0.1
     serviceVersion: 1.0.0
-    # 2026-09-26: 1 -> 3 (WAL quorum 2/3). One per Mayastor storage node,
-    # preferred not required so a down node's safekeeper can reschedule.
+    # 2026-09-26: 1 -> 3 (WAL quorum 2/3). One per Mayastor storage node.
+    # 2026-12-30: anti-affinity is now REQUIRED (was preferred). After the
+    # m920s drain all three safekeepers ended up on m920s, i.e. one node
+    # failure would have stopped WAL writes. With only three storage nodes,
+    # a drained node's safekeeper now stays Pending until the node is back;
+    # the other two keep quorum.
     # safekeeper-1/-2 PVCs were PRE-CREATED on mayastor-2 and chowned to
     # neonuser 998:996 (a fresh volume is root-owned and the safekeeper
     # crash-loops "Failed to create id file ... Permission denied").
@@ -80,14 +84,12 @@ spec:
                 operator: In
                 values: [mayastor]
         podAntiAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100
-            podAffinityTerm:
-              labelSelector:
-                matchLabels:
-                  app.kubernetes.io/instance: neon-cluster
-                  apps.kubeblocks.io/component-name: neon-safekeeper
-              topologyKey: kubernetes.io/hostname
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                app.kubernetes.io/instance: neon-cluster
+                apps.kubeblocks.io/component-name: neon-safekeeper
+            topologyKey: kubernetes.io/hostname
     annotations:
       backup.velero.io/backup-volumes-excludes: data
     resources:
