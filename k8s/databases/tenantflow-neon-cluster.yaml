@@ -162,6 +162,18 @@ spec:
         memory: 128Mi
     schedulingPolicy:
       affinity:
+        # 2026-12-30: only the three storage servers (elitedesk, m720q, m920s),
+        # never debian-marmoset, neonmarmoset or the VPS. The node-local LVM
+        # volumes already tie each safekeeper to its server; this makes the
+        # restriction explicit and keeps it if a volume is ever recreated.
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: openebs.io/engine
+                operator: In
+                values:
+                - mayastor
         # 2026-12-30: REQUIRED (was preferred), same as neon-cluster: the three
         # safekeepers must never share a node, or one node failure stops WAL
         # writes. A safekeeper that cannot be placed stays Pending; two keep quorum.
