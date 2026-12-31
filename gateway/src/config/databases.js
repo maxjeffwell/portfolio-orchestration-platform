@@ -248,7 +248,6 @@ export const DATABASE_APPS = [
   { id: 'code-talk', displayName: 'Code Talk', databases: ['pg-ha', 'redis-ha'] },
   { id: 'pop-portfolio', displayName: 'Pop!_Portfolio', databases: ['pg-ha', 'redis-ha'] },
   { id: 'vertex-platform', displayName: 'Vertex Platform', databases: ['pg-ha', 'redis-ha', 'influxdb', 'kafka'] },
-  { id: 'lunary', displayName: 'Lunary', databases: ['pg-ha'] },
   { id: 'litellm', displayName: 'LiteLLM', databases: ['pg-ha', 'redis-ha'] },
   { id: 'scanopy', displayName: 'Scanopy', databases: ['pg-ha'] },
   { id: 'grafana', displayName: 'Grafana', databases: ['pg-ha', 'influxdb', 'prometheus'] },

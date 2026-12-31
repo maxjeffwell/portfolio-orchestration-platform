@@ -28,7 +28,6 @@ import {
   Apartment as TenantFlowIcon,
   Speed as GrafanaIcon,
   AltRoute as TraefikIcon,
-  Timeline as LunaryIcon,
 } from '@mui/icons-material';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -54,7 +53,6 @@ const applicationItems = [
 const monitoringItems = [
   { text: 'Grafana', icon: <GrafanaIcon />, path: 'https://grafana.el-jefe.me', external: true },
   { text: 'Traefik', icon: <TraefikIcon />, path: 'https://traefik.el-jefe.me/dashboard/', external: true },
-  { text: 'Lunary', icon: <LunaryIcon />, path: 'https://lunary.el-jefe.me', external: true },
 ];
 
 export default function Layout({ children }) {

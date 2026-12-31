@@ -247,14 +247,6 @@ export const LLM_NODES = [
     signal: { pods: { namespace: 'qdrant', prefix: 'qdrant-ha-qdrant-' } },
   },
   {
-    id: 'lunary',
-    stage: 'KEEP',
-    displayName: 'Lunary',
-    location: 'Self-hosted LLM observability',
-    role: 'Records each model call with its prompt, answer, timing and token counts, so a bad answer can be traced afterwards.',
-    signal: { workloads: ['lunary-backend', 'lunary-frontend'] },
-  },
-  {
     id: 'events',
     stage: 'KEEP',
     displayName: 'AI event stream',
@@ -266,7 +258,8 @@ export const LLM_NODES = [
 
 const flow = (from, to, signal, note) => ({ from, to, signal, note });
 
-// signal: CHAT, EMBED, RERANK, PREDICT, VISION, FALLBACK, TRACE or STORE.
+// signal: CHAT, EMBED, RERANK, PREDICT, VISION, FALLBACK or STORE. (TRACE is unused since the
+// observability tool left this page on 2026-12-30; its replacement is not shown publicly.)
 export const LLM_FLOWS = [
   // apps -> gateway
   flow('bookmarked', 'gateway', 'CHAT', 'Tag suggestions (local model first, Groq if its answer is unusable) and short generated text for a bookmark.'),
@@ -301,7 +294,5 @@ export const LLM_FLOWS = [
   // what is kept
   flow('gateway', 'cache', 'STORE', 'Answers are cached; a repeated question is served from here.'),
   flow('litellm', 'cache', 'STORE', 'Shared rate limits and cool-downs across the two replicas.'),
-  flow('gateway', 'lunary', 'TRACE', 'Each request with its prompt, answer and timing.'),
-  flow('litellm', 'lunary', 'TRACE', 'Every proxied call, successful or failed.'),
   flow('gateway', 'events', 'STORE', 'One event per request.'),
 ];

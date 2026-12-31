@@ -46,7 +46,8 @@ test('wiring matches the connection settings read from the cluster', () => {
   assert.deepEqual(uses('code-talk'), ['pg-ha', 'redis-ha']);
   assert.deepEqual(uses('firebook'), ['firestore', 'redis-ha']);
   assert.deepEqual(uses('podrick'), ['prometheus']);
-  for (const app of ['lunary', 'scanopy']) assert.deepEqual(uses(app), ['pg-ha']);
+  assert.deepEqual(uses('scanopy'), ['pg-ha']);
+  assert.ok(!DATABASE_APPS.some((a) => a.id === 'lunary'), 'lunary was removed 2026-12-30');
 });
 
 test('personal household services are not named on the public page', () => {

@@ -141,3 +141,16 @@ test('the photo library is published by role, never by product name', () => {
     }
   }
 });
+
+test('retired and private observability tools are not on the public page', () => {
+  const published = JSON.stringify([LLM_NODES, LLM_FLOWS]).toLowerCase();
+  for (const name of ['lunary', 'phoenix']) assert.ok(!published.includes(name), name);
+});
+
+test('every flow starts and ends at a node that exists', () => {
+  const ids = new Set(LLM_NODES.map((n) => n.id));
+  for (const f of LLM_FLOWS) {
+    assert.ok(ids.has(f.from), `from ${f.from}`);
+    assert.ok(ids.has(f.to), `to ${f.to}`);
+  }
+});
