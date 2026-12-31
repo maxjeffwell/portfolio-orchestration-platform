@@ -58,7 +58,7 @@ spec:
           mountPath: /run
         - name: scratch-2
           mountPath: /tmp
-        image: maxjeffwell/portfolio-dashboard:20261218-031754-1b12385
+        image: maxjeffwell/portfolio-dashboard:20261231-010334-7489890
         imagePullPolicy: Always
         ports:
         - containerPort: 80

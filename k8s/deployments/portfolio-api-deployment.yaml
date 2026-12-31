@@ -55,7 +55,7 @@ spec:
           runAsNonRoot: true
           runAsUser: 1001
           readOnlyRootFilesystem: true
-        image: maxjeffwell/portfolio-api:20261218-031754-1b12385
+        image: maxjeffwell/portfolio-api:20261231-010334-7489890
         imagePullPolicy: Always
         ports:
         - containerPort: 5000
